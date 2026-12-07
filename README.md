@@ -135,21 +135,27 @@ Both are off until you turn them on. They are independent of each other, and
 of **Motion controls** (that switch still sends the controller's gyro to the
 console, for games that read it themselves). The choice is remembered.
 
-**Head camera** drives the right stick, which is the in-game camera, from the
-headset. The screen stays where you put it. Looking a little away from its
-center — toward the edge, not past it — is what moves the camera, and the
-physical right stick still adds on top. Cross recenters the screen, and that
-center is the neutral for this mode.
+**Head camera** eases the right stick, which is the in-game camera, as you
+turn your head. It is soft by default: a small glance barely moves the view,
+the stick eases in instead of snapping, and when you hold your head still the
+camera settles instead of spinning on. The screen stays where you put it, and
+the physical right stick still adds on top. Look sensitivity turns the
+strength back up. Look feel, from Soft to Direct, is how quickly a held gaze
+lets the camera go; Direct is the old behavior, a turn that holds for as long
+as you look away from the middle. Cross recenters the screen.
 
 **Tilt steering** uses the DualSense roll in place of the left stick's
-horizontal axis. Up and down stay on the stick. Push the stick sideways, past
-a short travel, and the stick takes over until you let it back. Turning the
-mode on takes the pose you are holding as straight ahead. Cross does that
-again, and so does a motion reset from the game.
+horizontal axis. It does not need Motion controls to be on. Up and down stay
+on the stick. If the tilt is idle, the stick still steers. Push the stick
+sideways, past a short travel, and the stick takes over until you let it back.
+Turning the mode on takes the pose you are holding as straight ahead. Cross
+does that again, and so does a motion reset from the game. While the motion
+page is open it shows the roll angle, so you can see the controller move.
 
 Open Screen settings with the usual chord, then press L3 by itself for the
-motion page: the two switches, sensitivity, look deadzone, how far a full
-steer is, and invert look. L3 again returns to the screen page. Look range,
+motion page: the two switches, look sensitivity, look feel, how far a full
+steer is, and invert look. L1 and R1 change look feel. L3 again returns to
+the screen page. Look range, look deadzone,
 tilt deadzone, smoothing and tilt invert are in the launcher under Controller,
 next to the same switches.
 

@@ -1311,8 +1311,20 @@ class VrStreamActivity: ComponentActivity()
 		val mov = movimento
 		val rollOk = a.inclinacao && mov != null && mov.rolagemValida
 		val roll = if(rollOk && mov != null) mov.rolagemPublicada else 0f
-		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, olharOk,
+		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, false,
 				roll, rollOk, fisicoNoX, a)
+		if(a.cabeca)
+		{
+			val agora = System.nanoTime()
+			if(olharOk)
+				olharEstado.atualizar(yaw, pitch, agora, a)
+			else
+				olharEstado.soltar(agora, a)
+			eixosMovimento[2] = MapeamentoDeMovimento.somar(eixosMovimento[2], olharEstado.eixoX())
+			eixosMovimento[3] = MapeamentoDeMovimento.somar(eixosMovimento[3], olharEstado.eixoY())
+		}
+		else
+			olharEstado.reiniciar()
 		estado.leftX = eixosMovimento[0]
 		estado.leftY = eixosMovimento[1]
 		estado.rightX = eixosMovimento[2]
@@ -1333,7 +1345,12 @@ class VrStreamActivity: ComponentActivity()
 		lembrarEixosEnviados()
 	}
 
-	private fun lerAjuste() = MapeamentoDeMovimento.Ajuste(
+	private val olharEstado = MapeamentoDeMovimento.OlharEstado()
+
+	private fun lerAjuste(): MapeamentoDeMovimento.Ajuste
+	{
+		val feel = qualityPrefs.headFeel
+		return MapeamentoDeMovimento.Ajuste(
 			qualityPrefs.headCamera,
 			StreamQualityPrefs.HEAD_SENS_GAIN[qualityPrefs.headSensitivity],
 			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_DEAD_DEG[qualityPrefs.headDeadzone]),
@@ -1344,7 +1361,13 @@ class VrStreamActivity: ComponentActivity()
 			StreamQualityPrefs.TILT_SENS_GAIN[qualityPrefs.tiltSensitivity],
 			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_DEAD_DEG[qualityPrefs.tiltDeadzone]),
 			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_RANGE_DEG[qualityPrefs.tiltRange]),
-			qualityPrefs.tiltInvert)
+			qualityPrefs.tiltInvert,
+			StreamQualityPrefs.HEAD_FEEL_EXPO[feel],
+			StreamQualityPrefs.HEAD_FEEL_CAP[feel],
+			StreamQualityPrefs.HEAD_FEEL_DRIFT_MS[feel],
+			StreamQualityPrefs.HEAD_FEEL_SMOOTH_MS[feel],
+			StreamQualityPrefs.HEAD_FEEL_SLEW[feel])
+	}
 
 	private fun sincronizarMovimento()
 	{
@@ -1369,6 +1392,15 @@ class VrStreamActivity: ComponentActivity()
 
 	private fun nomeDegrau(texto: String) = texto.replaceFirstChar { it.uppercase() }
 
+	/** Valor da linha do volante: ligado, e o angulo que o painel esta vendo. */
+	private fun textoInclinacao(): String
+	{
+		if(!qualityPrefs.tiltSteering)
+			return "Off"
+		val m = movimento ?: return "On"
+		return if(m.rolagemValida) "On · %.0f°".format(m.diagGraus) else "On · waiting"
+	}
+
 	/** Tecla da pagina de movimento. Devolve false quando a tecla nao e dela. */
 	private fun ajustarMovimento(tecla: Int): Boolean
 	{
@@ -1377,6 +1409,7 @@ class VrStreamActivity: ComponentActivity()
 			KeyEvent.KEYCODE_BUTTON_X ->
 			{
 				qualityPrefs.headCamera = !qualityPrefs.headCamera
+				olharEstado.reiniciar()
 				trace("Head camera: " + if(qualityPrefs.headCamera) "on" else "off")
 			}
 			KeyEvent.KEYCODE_DPAD_UP ->
@@ -1384,9 +1417,9 @@ class VrStreamActivity: ComponentActivity()
 			KeyEvent.KEYCODE_DPAD_DOWN ->
 				qualityPrefs.headSensitivity = (qualityPrefs.headSensitivity + 4) % 5
 			KeyEvent.KEYCODE_BUTTON_R1 ->
-				qualityPrefs.headDeadzone = (qualityPrefs.headDeadzone + 1) % 5
+				qualityPrefs.headFeel = (qualityPrefs.headFeel + 1) % 5
 			KeyEvent.KEYCODE_BUTTON_L1 ->
-				qualityPrefs.headDeadzone = (qualityPrefs.headDeadzone + 4) % 5
+				qualityPrefs.headFeel = (qualityPrefs.headFeel + 4) % 5
 			KeyEvent.KEYCODE_BUTTON_SELECT ->
 			{
 				val ligar = !qualityPrefs.tiltSteering
@@ -1412,6 +1445,7 @@ class VrStreamActivity: ComponentActivity()
 			{
 				xr?.recenter()
 				movimento?.recentrarInclinacao()
+				olharEstado.reiniciar()
 				trace("Recentered the screen and the steering neutral")
 			}
 			else -> return false
@@ -2143,6 +2177,7 @@ class VrStreamActivity: ComponentActivity()
 			{
 				xr?.recenter()
 				movimento?.recentrarInclinacao()
+				olharEstado.reiniciar()
 			}
 			KeyEvent.KEYCODE_BUTTON_Y -> // Triângulo: quanto do quarto aparece
 			{
@@ -2715,13 +2750,13 @@ class VrStreamActivity: ComponentActivity()
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_SENS_NAMES.size,
 								qualityPrefs.headSensitivity),
 						r(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L1  R1"), "Look deadzone",
-						nomeDegrau(StreamQualityPrefs.HEAD_DEAD_NAMES[qualityPrefs.headDeadzone]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_DEAD_NAMES.size,
-								qualityPrefs.headDeadzone),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L1  R1"), "Look feel",
+						nomeDegrau(StreamQualityPrefs.HEAD_FEEL_NAMES[qualityPrefs.headFeel]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_FEEL_NAMES.size,
+								qualityPrefs.headFeel),
 						r(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Tilt steering",
-						if(qualityPrefs.tiltSteering) "On" else "Off",
+						textoInclinacao(),
 						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltSteering),
 						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalHorizontal, "Tilt sensitivity",
@@ -2813,7 +2848,15 @@ class VrStreamActivity: ComponentActivity()
 	 */
 	private fun medidores(): List<PainelDeAjuste.Medidor>
 	{
-		val lista = ArrayList<PainelDeAjuste.Medidor>(5)
+		val lista = ArrayList<PainelDeAjuste.Medidor>(6)
+		if(qualityPrefs.tiltSteering)
+		{
+			val m = movimento
+			val leitura = m?.diagTexto() ?: "waiting"
+			val pct = (envLX.toInt() * 100f / 32767f).toInt()
+			lista += PainelDeAjuste.Medidor("Tilt", leitura, "stick $pct%",
+					if(m?.rolagemValida == true) PainelDeAjuste.Estado.BOM else PainelDeAjuste.Estado.ATENCAO)
+		}
 		medidorDoControle()?.let { lista += it }
 
 		val stats = session?.packetStats()

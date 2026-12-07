@@ -453,6 +453,14 @@ class StreamQualityPrefs(context: Context)
 		get() = prefs.getInt(KEY_HEAD_SENS, HEAD_SENS_DEFAULT).coerceIn(0, 4)
 		set(value) { prefs.edit().putInt(KEY_HEAD_SENS, value.coerceIn(0, 4)).apply() }
 
+	/**
+	 * O quao manso o olhar e. O padrao e o mais macio: a camera acompanha
+	 * e depois para, em vez de seguir girando com a cabeca parada.
+	 */
+	var headFeel: Int
+		get() = prefs.getInt(KEY_HEAD_FEEL, HEAD_FEEL_DEFAULT).coerceIn(0, 4)
+		set(value) { prefs.edit().putInt(KEY_HEAD_FEEL, value.coerceIn(0, 4)).apply() }
+
 	var headDeadzone: Int
 		get() = prefs.getInt(KEY_HEAD_DEAD, HEAD_DEAD_DEFAULT).coerceIn(0, 4)
 		set(value) { prefs.edit().putInt(KEY_HEAD_DEAD, value.coerceIn(0, 4)).apply() }
@@ -612,6 +620,7 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_MOTION = "motion-controls"
 		private const val KEY_HEAD_CAMERA = "head-camera"
 		private const val KEY_HEAD_SENS = "head-sensitivity"
+		private const val KEY_HEAD_FEEL = "head-feel"
 		private const val KEY_HEAD_DEAD = "head-deadzone"
 		private const val KEY_HEAD_RANGE = "head-range"
 		private const val KEY_HEAD_INVERT = "head-invert-y"
@@ -769,16 +778,28 @@ class StreamQualityPrefs(context: Context)
 		 * cabe numa tela de 70, e 12 de pitch cabem na altura dela. A rolagem
 		 * de 35 graus e um giro de pulso, nao um volante de kart.
 		 */
-		const val HEAD_SENS_DEFAULT = 2
-		val HEAD_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
-		val HEAD_SENS_GAIN = floatArrayOf(0.50f, 0.75f, 1.00f, 1.50f, 2.00f)
-		const val HEAD_DEAD_DEFAULT = 2
+		const val HEAD_SENS_DEFAULT = 0
+		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
+		val HEAD_SENS_GAIN = floatArrayOf(0.65f, 1.00f, 1.45f, 2.10f, 3.00f)
+		const val HEAD_DEAD_DEFAULT = 1
 		val HEAD_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
 		val HEAD_DEAD_DEG = floatArrayOf(0f, 1f, 2f, 3.5f, 6f)
-		const val HEAD_RANGE_DEFAULT = 1
+		const val HEAD_RANGE_DEFAULT = 2
 		val HEAD_RANGE_NAMES = listOf("tight", "normal", "wide", "far")
-		val HEAD_RANGE_YAW = floatArrayOf(12f, 18f, 26f, 40f)
-		val HEAD_RANGE_PITCH = floatArrayOf(8f, 12f, 16f, 24f)
+		val HEAD_RANGE_YAW = floatArrayOf(36f, 48f, 64f, 90f)
+		val HEAD_RANGE_PITCH = floatArrayOf(24f, 32f, 42f, 58f)
+		/**
+		 * Macio no inicio da lista. Expo acima de 1 deixa o centro manso,
+		 * o teto corta o giro maximo, a deriva faz um olhar parado soltar
+		 * a camera, e o filtro mais a rampa tiram o pulo.
+		 */
+		const val HEAD_FEEL_DEFAULT = 0
+		val HEAD_FEEL_NAMES = listOf("soft", "easy", "medium", "firm", "direct")
+		val HEAD_FEEL_EXPO = floatArrayOf(1.85f, 1.55f, 1.25f, 1.05f, 1.0f)
+		val HEAD_FEEL_CAP = floatArrayOf(0.28f, 0.42f, 0.62f, 0.85f, 1.0f)
+		val HEAD_FEEL_DRIFT_MS = floatArrayOf(900f, 560f, 280f, 120f, 0f)
+		val HEAD_FEEL_SMOOTH_MS = floatArrayOf(200f, 130f, 70f, 30f, 0f)
+		val HEAD_FEEL_SLEW = floatArrayOf(0.35f, 0.7f, 1.5f, 3.2f, 0f)
 
 		const val TILT_SENS_DEFAULT = 2
 		val TILT_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")

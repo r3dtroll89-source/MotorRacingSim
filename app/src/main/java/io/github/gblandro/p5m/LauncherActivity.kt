@@ -262,6 +262,13 @@ class LauncherActivity: Activity()
 			prefs.headSensitivity = (prefs.headSensitivity + 1) % 5
 			Log.i(TAG, "Look sensitivity: ${StreamQualityPrefs.HEAD_SENS_NAMES[prefs.headSensitivity]}")
 		})
+		coluna.addView(linha("Look feel",
+				{ nome(StreamQualityPrefs.HEAD_FEEL_NAMES[prefs.headFeel]) }, { lookFeelHint() },
+				degraus = { StreamQualityPrefs.HEAD_FEEL_NAMES.size to prefs.headFeel },
+				anterior = { prefs.headFeel = (prefs.headFeel + 4) % 5 }) {
+			prefs.headFeel = (prefs.headFeel + 1) % 5
+			Log.i(TAG, "Look feel: ${StreamQualityPrefs.HEAD_FEEL_NAMES[prefs.headFeel]}")
+		})
 		coluna.addView(linha("Look deadzone",
 				{ nome(StreamQualityPrefs.HEAD_DEAD_NAMES[prefs.headDeadzone]) }, { lookDeadzoneHint() },
 				degraus = { StreamQualityPrefs.HEAD_DEAD_NAMES.size to prefs.headDeadzone },
@@ -1055,20 +1062,25 @@ class LauncherActivity: Activity()
 					.plus("below, are separate and can stay on.")
 
 	private fun headCameraHint() =
-		"Looking away from the middle of the screen moves the in-game camera, on the right "
-				.plus("stick. The screen stays where it is: a small glance toward its edge is a full ")
-				.plus("turn, and the physical stick still adds on top. Off until you turn it on. ")
-				.plus("In game, L3 inside Screen settings opens the same switches. Immersive only.")
+		"A turn of the head eases the in-game camera, then lets it rest when you hold still. "
+				.plus("The screen stays put, and the right stick still adds on top. Soft by default. ")
+				.plus("Off until you turn it on. L3 inside Screen settings opens the same switches.")
 
 	private fun lookSensitivityHint() =
-		"How quickly a glance becomes a full camera turn. Medium uses the range below as-is."
+		"How strong a turn of the head is. Soft, the default, barely moves the camera. "
+				.plus("Sharp brings back a much quicker look.")
+
+	private fun lookFeelHint() =
+		"Soft eases in and settles when your head stops, so the camera does not keep spinning. "
+				.plus("Direct holds the turn for as long as you look away from the middle. "
+				.plus("L1 and R1 change this in Screen settings."))
 
 	private fun lookDeadzoneHint() =
-		"How far you can look before the camera moves. Normal ignores a small sway of the head."
+		"How far you can look before the camera starts. The edge is gradual, not a sudden step."
 
 	private fun lookRangeHint() =
-		"How far from the middle of the screen a full camera turn is. Normal, about 18 degrees "
-				.plus("sideways, stays on the picture. Far can look past the edge.")
+		"How far you turn your head before the camera reaches this feel's strongest turn. "
+				.plus("Wide, the default, keeps a small glance very small.")
 
 	private fun invertLookHint() =
 		"Looking up pushes the camera down. For a game that already inverts the right stick."
