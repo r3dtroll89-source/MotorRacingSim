@@ -249,6 +249,79 @@ class LauncherActivity: Activity()
 			prefs.motionControls = !prefs.motionControls
 			Log.i(TAG, "Motion controls: ${prefs.motionControls}")
 		})
+		coluna.addView(linha("Head camera",
+				{ liga(prefs.headCamera) }, { headCameraHint() },
+				degraus = { 2 to (if(prefs.headCamera) 1 else 0) }) {
+			prefs.headCamera = !prefs.headCamera
+			Log.i(TAG, "Head camera: ${prefs.headCamera}")
+		})
+		coluna.addView(linha("Look sensitivity",
+				{ nome(StreamQualityPrefs.HEAD_SENS_NAMES[prefs.headSensitivity]) }, { lookSensitivityHint() },
+				degraus = { StreamQualityPrefs.HEAD_SENS_NAMES.size to prefs.headSensitivity },
+				anterior = { prefs.headSensitivity = (prefs.headSensitivity + 4) % 5 }) {
+			prefs.headSensitivity = (prefs.headSensitivity + 1) % 5
+			Log.i(TAG, "Look sensitivity: ${StreamQualityPrefs.HEAD_SENS_NAMES[prefs.headSensitivity]}")
+		})
+		coluna.addView(linha("Look deadzone",
+				{ nome(StreamQualityPrefs.HEAD_DEAD_NAMES[prefs.headDeadzone]) }, { lookDeadzoneHint() },
+				degraus = { StreamQualityPrefs.HEAD_DEAD_NAMES.size to prefs.headDeadzone },
+				anterior = { prefs.headDeadzone = (prefs.headDeadzone + 4) % 5 }) {
+			prefs.headDeadzone = (prefs.headDeadzone + 1) % 5
+			Log.i(TAG, "Look deadzone: ${StreamQualityPrefs.HEAD_DEAD_NAMES[prefs.headDeadzone]}")
+		})
+		coluna.addView(linha("Look range",
+				{ nome(StreamQualityPrefs.HEAD_RANGE_NAMES[prefs.headRange]) }, { lookRangeHint() },
+				degraus = { StreamQualityPrefs.HEAD_RANGE_NAMES.size to prefs.headRange },
+				anterior = { prefs.headRange = (prefs.headRange + 3) % 4 }) {
+			prefs.headRange = (prefs.headRange + 1) % 4
+			Log.i(TAG, "Look range: ${StreamQualityPrefs.HEAD_RANGE_NAMES[prefs.headRange]}")
+		})
+		coluna.addView(linha("Invert look",
+				{ liga(prefs.headInvertY) }, { invertLookHint() },
+				degraus = { 2 to (if(prefs.headInvertY) 1 else 0) }) {
+			prefs.headInvertY = !prefs.headInvertY
+			Log.i(TAG, "Invert look: ${prefs.headInvertY}")
+		})
+		coluna.addView(linha("Tilt steering",
+				{ liga(prefs.tiltSteering) }, { tiltSteeringHint() },
+				degraus = { 2 to (if(prefs.tiltSteering) 1 else 0) }) {
+			prefs.tiltSteering = !prefs.tiltSteering
+			Log.i(TAG, "Tilt steering: ${prefs.tiltSteering}")
+		})
+		coluna.addView(linha("Tilt sensitivity",
+				{ nome(StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]) }, { tiltSensitivityHint() },
+				degraus = { StreamQualityPrefs.TILT_SENS_NAMES.size to prefs.tiltSensitivity },
+				anterior = { prefs.tiltSensitivity = (prefs.tiltSensitivity + 4) % 5 }) {
+			prefs.tiltSensitivity = (prefs.tiltSensitivity + 1) % 5
+			Log.i(TAG, "Tilt sensitivity: ${StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]}")
+		})
+		coluna.addView(linha("Tilt deadzone",
+				{ nome(StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]) }, { tiltDeadzoneHint() },
+				degraus = { StreamQualityPrefs.TILT_DEAD_NAMES.size to prefs.tiltDeadzone },
+				anterior = { prefs.tiltDeadzone = (prefs.tiltDeadzone + 4) % 5 }) {
+			prefs.tiltDeadzone = (prefs.tiltDeadzone + 1) % 5
+			Log.i(TAG, "Tilt deadzone: ${StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]}")
+		})
+		coluna.addView(linha("Full-tilt angle",
+				{ nome(StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]) }, { tiltRangeHint() },
+				degraus = { StreamQualityPrefs.TILT_RANGE_NAMES.size to prefs.tiltRange },
+				anterior = { prefs.tiltRange = (prefs.tiltRange + 3) % 4 }) {
+			prefs.tiltRange = (prefs.tiltRange + 1) % 4
+			Log.i(TAG, "Full-tilt angle: ${StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]}")
+		})
+		coluna.addView(linha("Tilt smoothing",
+				{ nome(StreamQualityPrefs.TILT_SMOOTH_NAMES[prefs.tiltSmoothing]) }, { tiltSmoothingHint() },
+				degraus = { StreamQualityPrefs.TILT_SMOOTH_NAMES.size to prefs.tiltSmoothing },
+				anterior = { prefs.tiltSmoothing = (prefs.tiltSmoothing + 3) % 4 }) {
+			prefs.tiltSmoothing = (prefs.tiltSmoothing + 1) % 4
+			Log.i(TAG, "Tilt smoothing: ${StreamQualityPrefs.TILT_SMOOTH_NAMES[prefs.tiltSmoothing]}")
+		})
+		coluna.addView(linha("Invert tilt",
+				{ liga(prefs.tiltInvert) }, { tiltInvertHint() },
+				degraus = { 2 to (if(prefs.tiltInvert) 1 else 0) }) {
+			prefs.tiltInvert = !prefs.tiltInvert
+			Log.i(TAG, "Invert tilt: ${prefs.tiltInvert}")
+		})
 		coluna.addView(linha("Spatial audio",
 				{ if(currentMode() == DisplayMode.WINDOW) "Head-locked" else nome(StreamQualityPrefs.SPATIAL_NAMES[prefs.spatialAudio]) },
 				{ audioHint() }, editavel = { currentMode() == DisplayMode.IMMERSIVE },
@@ -432,7 +505,7 @@ class LauncherActivity: Activity()
 			"Play" to "Your console, ready when you are.",
 			"Screen" to "How the game looks in the headset.",
 			"Stream" to "What the console sends over the network.",
-			"Controller" to "Haptics, triggers, lights, sound and your in-game shortcut.",
+			"Controller" to "Haptics, triggers, lights, head look, tilt steering and your in-game shortcut.",
 			"Help" to "Report a problem, diagnostics and project support.")
 		val titulo = Estilo.titulo(this, "")
 		val subtitulo = Estilo.apoio(this, "").apply { setPadding(0, dp(4), 0, dp(18)) }
@@ -974,10 +1047,53 @@ class LauncherActivity: Activity()
 
 	private fun movimentoHint() =
 		if(prefs.motionControls)
-			"Tilting the controller aims and steers in games that use motion, "
-					.plus("as on the console. Takes effect on the next stream.")
+			"The console receives the controller's gyro, as it would on a PS5, for games "
+					.plus("that aim or steer by reading motion themselves. Takes effect on the next stream. ")
+					.plus("This is not head camera or tilt steering: those drive the sticks.")
 		else
-			"The console gets no motion from the controller. Turn on for games that aim or steer by tilting."
+			"The console gets no gyro from the controller. Head camera and tilt steering, "
+					.plus("below, are separate and can stay on.")
+
+	private fun headCameraHint() =
+		"Looking away from the middle of the screen moves the in-game camera, on the right "
+				.plus("stick. The screen stays where it is: a small glance toward its edge is a full ")
+				.plus("turn, and the physical stick still adds on top. Off until you turn it on. ")
+				.plus("In game, L3 inside Screen settings opens the same switches. Immersive only.")
+
+	private fun lookSensitivityHint() =
+		"How quickly a glance becomes a full camera turn. Medium uses the range below as-is."
+
+	private fun lookDeadzoneHint() =
+		"How far you can look before the camera moves. Normal ignores a small sway of the head."
+
+	private fun lookRangeHint() =
+		"How far from the middle of the screen a full camera turn is. Normal, about 18 degrees "
+				.plus("sideways, stays on the picture. Far can look past the edge.")
+
+	private fun invertLookHint() =
+		"Looking up pushes the camera down. For a game that already inverts the right stick."
+
+	private fun tiltSteeringHint() =
+		"Rolling the controller left and right steers, in place of the left stick's horizontal "
+				.plus("axis. Up and down stay on the stick. Push the stick sideways, past a short ")
+				.plus("travel, and the stick takes over until you let it back. Off until you turn it ")
+				.plus("on. The pose you are holding when it turns on is straight ahead. Immersive only.")
+
+	private fun tiltSensitivityHint() =
+		"How far a roll goes toward a full steer, on top of the angle below."
+
+	private fun tiltDeadzoneHint() =
+		"Roll that still counts as straight. Normal ignores a loose grip."
+
+	private fun tiltRangeHint() =
+		"How far you roll the controller for a full steer. Medium is about 35 degrees."
+
+	private fun tiltSmoothingHint() =
+		"How much the roll is calmed. Normal takes the jitter out. Off is the raw tilt, "
+				.plus("which can buzz. Heavy is slower to follow.")
+
+	private fun tiltInvertHint() =
+		"Roll the other way. Use it if the car turns opposite to the controller."
 
 	private fun microfoneHint() =
 		if(prefs.microphone)

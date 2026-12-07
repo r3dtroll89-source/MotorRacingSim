@@ -1822,6 +1822,15 @@ void XrVideoSession::Recenter()
 	recenter_requested_ = true;
 }
 
+bool XrVideoSession::CopyHeadLook(float *yaw, float *pitch) const
+{
+	if(!head_look_valid_.load())
+		return false;
+	*yaw = head_look_yaw_.load();
+	*pitch = head_look_pitch_.load();
+	return true;
+}
+
 void XrVideoSession::StartFrameLoop()
 {
 	if(running_.exchange(true))
@@ -2106,9 +2115,10 @@ void XrVideoSession::RenderFrame()
 
 	// Localizar as views todo frame e o que qualquer app OpenXR faz. A camada e
 	// posicionada no espaco LOCAL e nao por olho, entao a pose em si nao e
-	// usada para desenhar -- mas manter o ciclo canonico evita depender de um
-	// caminho que nenhum outro app exercita, e a distancia entre as duas views
+	// usada para desenhar -- mas o angulo entre a cabeca e o centro da tela
+	// sai daqui para o analogico da camera, e a distancia entre as duas views
 	// e a distancia interpupilar em uso.
+	bool head_orient_ok = false;
 	if(view_count_ > 0 && frame_state.shouldRender)
 	{
 		XrViewLocateInfo locate{XR_TYPE_VIEW_LOCATE_INFO};
@@ -2118,6 +2128,12 @@ void XrVideoSession::RenderFrame()
 		XrViewState view_state{XR_TYPE_VIEW_STATE};
 		uint32_t located = 0;
 		xrLocateViews(session_, &locate, &view_state, view_count_, &located, views_.data());
+		if(located > 0 && (view_state.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT))
+			head_orient_ok = true;
+		else
+			// Rastreio perdido: solta a camera em vez de segurar o ultimo
+			// angulo, que deixaria o jogo virando sozinho.
+			head_look_valid_.store(false);
 
 		// A distancia interpupilar, medida e nao perguntada.
 		//
@@ -2190,6 +2206,24 @@ void XrVideoSession::RenderFrame()
 		// azimute sai direto dela.
 		Spatializer::Instance().SetGeometry(std::atan2(local.x, -local.z),
 				params.centralAngle * 0.5f);
+
+		// Dois stores por quadro, e so quando o modo vai ler. A tela nao se
+		// mexe: o zero e olhar para o centro dela, entao um angulo pequeno
+		// (ainda em cima da imagem) ja enche o analogico. Yaw positivo olha
+		// para a direita do centro; pitch positivo olha para cima dele.
+		if(head_orient_ok)
+		{
+			const float horiz = std::sqrt(local.x * local.x + local.z * local.z);
+			const float reach = std::sqrt(horiz * horiz + local.y * local.y);
+			if(reach > 0.05f)
+			{
+				head_look_yaw_.store(-std::atan2(local.x, -local.z));
+				head_look_pitch_.store(-std::atan2(local.y, std::max(horiz, 1.0e-4f)));
+				head_look_valid_.store(true);
+			}
+			else
+				head_look_valid_.store(false);
+		}
 	}
 
 	if(recenter_requested_.exchange(false))

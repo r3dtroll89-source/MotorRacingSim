@@ -290,6 +290,18 @@ class XrBridge(private val activity: Activity)
 			nativeRecenter(nativePtr)
 	}
 
+	/**
+	 * Yaw e pitch, em radianos, de quanto a cabeca saiu do centro da tela.
+	 * Escreve nos dois primeiros elementos de [out]. O array e do chamador:
+	 * isto roda varias vezes por segundo e nao pode alocar.
+	 */
+	fun headLook(out: FloatArray): Boolean
+	{
+		if(nativePtr == 0L || out.size < 2)
+			return false
+		return nativeHeadLook(nativePtr, out)
+	}
+
 	fun destroy()
 	{
 		if(nativePtr == 0L)
@@ -338,6 +350,7 @@ class XrBridge(private val activity: Activity)
 	private external fun nativeSetPassthrough(ptr: Long, enabled: Boolean)
 	private external fun nativeIsPassthroughSupported(ptr: Long): Boolean
 	private external fun nativeRecenter(ptr: Long)
+	private external fun nativeHeadLook(ptr: Long, out: FloatArray): Boolean
 	private external fun nativeDestroy(ptr: Long)
 
 	companion object

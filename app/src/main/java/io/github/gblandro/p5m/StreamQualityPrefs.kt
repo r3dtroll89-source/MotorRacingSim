@@ -441,6 +441,59 @@ class StreamQualityPrefs(context: Context)
 		get() = prefs.getBoolean(KEY_MOTION, false)
 		set(value) { prefs.edit().putBoolean(KEY_MOTION, value).apply() }
 
+	/**
+	 * A cabeca vira o analogico direito (a camera do jogo). Desligado de
+	 * inicio: a tela fica onde esta, e olhar para ela nao mexe no jogo.
+	 */
+	var headCamera: Boolean
+		get() = prefs.getBoolean(KEY_HEAD_CAMERA, false)
+		set(value) { prefs.edit().putBoolean(KEY_HEAD_CAMERA, value).apply() }
+
+	var headSensitivity: Int
+		get() = prefs.getInt(KEY_HEAD_SENS, HEAD_SENS_DEFAULT).coerceIn(0, 4)
+		set(value) { prefs.edit().putInt(KEY_HEAD_SENS, value.coerceIn(0, 4)).apply() }
+
+	var headDeadzone: Int
+		get() = prefs.getInt(KEY_HEAD_DEAD, HEAD_DEAD_DEFAULT).coerceIn(0, 4)
+		set(value) { prefs.edit().putInt(KEY_HEAD_DEAD, value.coerceIn(0, 4)).apply() }
+
+	var headRange: Int
+		get() = prefs.getInt(KEY_HEAD_RANGE, HEAD_RANGE_DEFAULT).coerceIn(0, 3)
+		set(value) { prefs.edit().putInt(KEY_HEAD_RANGE, value.coerceIn(0, 3)).apply() }
+
+	/** Olhar para cima empurra a camera para baixo. Para o jogo que ja inverte. */
+	var headInvertY: Boolean
+		get() = prefs.getBoolean(KEY_HEAD_INVERT, false)
+		set(value) { prefs.edit().putBoolean(KEY_HEAD_INVERT, value).apply() }
+
+	/**
+	 * A rolagem do controle substitui o eixo horizontal do analogico esquerdo.
+	 * Desligado de inicio. Nao mexe no giroscopio que o jogo le por conta propria.
+	 */
+	var tiltSteering: Boolean
+		get() = prefs.getBoolean(KEY_TILT, false)
+		set(value) { prefs.edit().putBoolean(KEY_TILT, value).apply() }
+
+	var tiltSensitivity: Int
+		get() = prefs.getInt(KEY_TILT_SENS, TILT_SENS_DEFAULT).coerceIn(0, 4)
+		set(value) { prefs.edit().putInt(KEY_TILT_SENS, value.coerceIn(0, 4)).apply() }
+
+	var tiltDeadzone: Int
+		get() = prefs.getInt(KEY_TILT_DEAD, TILT_DEAD_DEFAULT).coerceIn(0, 4)
+		set(value) { prefs.edit().putInt(KEY_TILT_DEAD, value.coerceIn(0, 4)).apply() }
+
+	var tiltRange: Int
+		get() = prefs.getInt(KEY_TILT_RANGE, TILT_RANGE_DEFAULT).coerceIn(0, 3)
+		set(value) { prefs.edit().putInt(KEY_TILT_RANGE, value.coerceIn(0, 3)).apply() }
+
+	var tiltSmoothing: Int
+		get() = prefs.getInt(KEY_TILT_SMOOTH, TILT_SMOOTH_DEFAULT).coerceIn(0, 3)
+		set(value) { prefs.edit().putInt(KEY_TILT_SMOOTH, value.coerceIn(0, 3)).apply() }
+
+	var tiltInvert: Boolean
+		get() = prefs.getBoolean(KEY_TILT_INVERT, false)
+		set(value) { prefs.edit().putBoolean(KEY_TILT_INVERT, value).apply() }
+
 	/** O microfone do Quest vai para o console (chat de voz). Desligado de início. */
 	var microphone: Boolean
 		get() = prefs.getBoolean(KEY_MICROPHONE, false)
@@ -557,6 +610,17 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_ADAPTIVE_TRIGGERS = "adaptive_triggers"
 		private const val KEY_MICROPHONE = "microphone"
 		private const val KEY_MOTION = "motion-controls"
+		private const val KEY_HEAD_CAMERA = "head-camera"
+		private const val KEY_HEAD_SENS = "head-sensitivity"
+		private const val KEY_HEAD_DEAD = "head-deadzone"
+		private const val KEY_HEAD_RANGE = "head-range"
+		private const val KEY_HEAD_INVERT = "head-invert-y"
+		private const val KEY_TILT = "tilt-steering"
+		private const val KEY_TILT_SENS = "tilt-sensitivity"
+		private const val KEY_TILT_DEAD = "tilt-deadzone"
+		private const val KEY_TILT_RANGE = "tilt-range"
+		private const val KEY_TILT_SMOOTH = "tilt-smoothing"
+		private const val KEY_TILT_INVERT = "tilt-invert"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
 		const val RUMBLE_CLASSICO = 0
@@ -696,5 +760,37 @@ class StreamQualityPrefs(context: Context)
 		 */
 		// Acima de 1 e o modo sala do Spatializer (ver SetStrength no nativo).
 		val SPATIAL_STRENGTH = floatArrayOf(0.0f, 0.40f, 0.70f, 1.0f, 2.0f)
+
+		/**
+		 * Camera pela cabeca e direcao pela inclinacao.
+		 *
+		 * Os ganhos multiplicam a inclinacao antes do corte. O angulo cheio,
+		 * em graus, e o que enche o analogico com ganho 1: 18 de yaw ainda
+		 * cabe numa tela de 70, e 12 de pitch cabem na altura dela. A rolagem
+		 * de 35 graus e um giro de pulso, nao um volante de kart.
+		 */
+		const val HEAD_SENS_DEFAULT = 2
+		val HEAD_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
+		val HEAD_SENS_GAIN = floatArrayOf(0.50f, 0.75f, 1.00f, 1.50f, 2.00f)
+		const val HEAD_DEAD_DEFAULT = 2
+		val HEAD_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
+		val HEAD_DEAD_DEG = floatArrayOf(0f, 1f, 2f, 3.5f, 6f)
+		const val HEAD_RANGE_DEFAULT = 1
+		val HEAD_RANGE_NAMES = listOf("tight", "normal", "wide", "far")
+		val HEAD_RANGE_YAW = floatArrayOf(12f, 18f, 26f, 40f)
+		val HEAD_RANGE_PITCH = floatArrayOf(8f, 12f, 16f, 24f)
+
+		const val TILT_SENS_DEFAULT = 2
+		val TILT_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
+		val TILT_SENS_GAIN = floatArrayOf(0.50f, 0.75f, 1.00f, 1.50f, 2.00f)
+		const val TILT_DEAD_DEFAULT = 2
+		val TILT_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
+		val TILT_DEAD_DEG = floatArrayOf(0f, 2f, 4f, 8f, 12f)
+		const val TILT_RANGE_DEFAULT = 1
+		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
+		val TILT_RANGE_DEG = floatArrayOf(20f, 35f, 50f, 70f)
+		const val TILT_SMOOTH_DEFAULT = 2
+		val TILT_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
+		val TILT_SMOOTH_MS = floatArrayOf(0f, 20f, 40f, 90f)
 	}
 }

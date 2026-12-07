@@ -50,6 +50,7 @@ import io.github.gblandro.p5m.DualSenseHaptics
 import io.github.gblandro.p5m.DualSenseHid
 import io.github.gblandro.p5m.EspelhoDualSense
 import io.github.gblandro.p5m.ForcaGatilhos
+import io.github.gblandro.p5m.MapeamentoDeMovimento
 import io.github.gblandro.p5m.MovimentoDualSense
 import io.github.gblandro.p5m.PainelDeAjuste
 import io.github.gblandro.p5m.TecladoPin
@@ -91,6 +92,12 @@ class VrStreamActivity: ComponentActivity()
 		// textura recusa qualquer outro tamanho.
 		/** Periodo de atualizacao dos medidores no painel de ajuste. */
 		private const val METER_PERIOD_MS = 1000L
+		/**
+		 * Quanto tempo entre duas leituras do olhar e da rolagem. O chiaki
+		 * manda o estado ao console no maximo a cada 8 ms; 4 ms fica dentro
+		 * disso e nao acorda a principal quando o valor do eixo nao mudou.
+		 */
+		private const val PULSO_MS = 4L
 		// Dez segundos, a mesma janela do resumo de video: as duas linhas ficam
 		// lado a lado no diario, e comparar deixa de exigir aritmetica.
 		private const val HEALTH_PERIOD_MS = 10_000L
@@ -263,6 +270,23 @@ class VrStreamActivity: ComponentActivity()
 	// que separa o toque do acorde que fecha o painel: se L3 descer enquanto
 	// R3 esta apertado, era o acorde.
 	private var r3Solo = false
+	// L3 sozinho, com o painel aberto, troca a pagina de movimento. O mesmo
+	// criterio do R3: se o outro stick ou o R1 descer, era o acorde.
+	private var l3Solo = false
+	private var paginaMovimento = false
+	private var ajusteMovimento = MapeamentoDeMovimento.DESLIGADO
+	private var fisicoNoX = false
+	private val portador = ControllerState()
+	private val eixosMovimento = ShortArray(4)
+	private val olharCabeca = FloatArray(2)
+	private var fisLX: Short = 0
+	private var fisLY: Short = 0
+	private var fisRX: Short = 0
+	private var fisRY: Short = 0
+	private var envLX: Short = 0
+	private var envLY: Short = 0
+	private var envRX: Short = 0
+	private var envRY: Short = 0
 	// Como esta sessao se anunciou ao console. Os gatilhos so chegam anunciado
 	// como DualSense, e o anuncio nao muda depois de conectar.
 	private var anunciouDualSense = false
@@ -283,6 +307,8 @@ class VrStreamActivity: ComponentActivity()
 	private var adjustMode = false
 		set(value)
 		{
+			val abrindo = value && !field
+			val fechando = !value && field
 			field = value
 			xr?.setHudVisible(value)
 			if(value)
@@ -292,6 +318,11 @@ class VrStreamActivity: ComponentActivity()
 				// sozinha.
 				hatX = 0
 				hatY = 0
+				// A camera e a direcao param aqui: o jogo nao pode continuar
+				// virando com o painel na frente. O pulso, se estiver armado,
+				// ve o modo aberto e nao recoloca.
+				if(abrindo)
+					soltarEixosVirtuais()
 				renderHud()
 				// Os medidores mudam sozinhos, sem ninguem apertar nada. Um
 				// segundo: rapido para acompanhar um engasgo, lento para nao
@@ -300,7 +331,14 @@ class VrStreamActivity: ComponentActivity()
 				handler.postDelayed(meterTick, METER_PERIOD_MS)
 			}
 			else
+			{
 				handler.removeCallbacks(meterTick)
+				if(fechando)
+				{
+					paginaMovimento = false
+					l3Solo = false
+				}
+			}
 		}
 
 	/**
@@ -692,8 +730,7 @@ class VrStreamActivity: ComponentActivity()
 			}
 		}
 		streamInput.controllerStateChangedCallback = { state ->
-			newSession.setControllerState(state)
-			logControllerState(state)
+			enviarMapeado(state, newSession)
 		}
 		logInputDevices()
 		logFrameSync()
@@ -757,6 +794,7 @@ class VrStreamActivity: ComponentActivity()
 
 		newSession.setSurface(surface)
 		session = newSession
+		sincronizarMovimento()
 
 		// O frame loop comeca ja: ele roda vazio (sem camada de video) ate o
 		// ConnectedEvent liberar a submissao.
@@ -963,6 +1001,7 @@ class VrStreamActivity: ComponentActivity()
 		super.onDestroy()
 		trace("Lifecycle: onDestroy (isFinishing=$isFinishing)")
 		encerrando = true
+		handler.removeCallbacks(pulsoMovimento)
 		val vigia = vigiarEncerramento()
 		// Antes do dispose, e nao depois: o tick dos medidores lê o contador de
 		// pacotes através da sessão nativa, e uma leitura depois do dispose seria
@@ -1154,6 +1193,234 @@ class VrStreamActivity: ComponentActivity()
 	}
 
 	/**
+	 * Olhar e inclinacao, por cima do estado que o StreamInput ja calibrou.
+	 *
+	 * O portador e um so, preenchido de novo a cada envio: o getter do chiaki
+	 * aloca, e chamar isso a cada 4 ms so porque a cabeca nao se mexeu seria
+	 * lixo no caminho da entrada. O pulso so atravessa o JNI quando o eixo
+	 * que sai mudou de verdade.
+	 */
+	private val pulsoMovimento = object: Runnable
+	{
+		override fun run()
+		{
+			if(encerrando)
+				return
+			val a = ajusteMovimento
+			if(a.ativo && !adjustMode && tecladoPin == null)
+			{
+				portador.leftX = fisLX
+				portador.leftY = fisLY
+				portador.rightX = fisRX
+				portador.rightY = fisRY
+				aplicarSobreposicao(portador)
+				if(portador.leftX != envLX || portador.leftY != envLY ||
+						portador.rightX != envRX || portador.rightY != envRY)
+				{
+					session?.setControllerState(portador)
+					lembrarEixosEnviados()
+					logControllerState(portador)
+				}
+			}
+			if(a.ativo)
+				handler.postDelayed(this, PULSO_MS)
+		}
+	}
+
+	private fun enviarMapeado(state: ControllerState, destino: Session?)
+	{
+		if(destino == null)
+			return
+		// A copia fica para o pulso, que nao pode alocar nem reler o getter.
+		// Com os dois modos desligados o objeto original segue intacto: e o
+		// mesmo caminho de antes.
+		copiarParaPortador(state)
+		val mapear = ajusteMovimento.ativo && !adjustMode && tecladoPin == null
+		if(!mapear)
+		{
+			destino.setControllerState(state)
+			envLX = state.leftX
+			envLY = state.leftY
+			envRX = state.rightX
+			envRY = state.rightY
+			logControllerState(state)
+			return
+		}
+		aplicarSobreposicao(portador)
+		destino.setControllerState(portador)
+		lembrarEixosEnviados()
+		logControllerState(portador)
+	}
+
+	private fun copiarParaPortador(de: ControllerState)
+	{
+		portador.buttons = de.buttons
+		portador.l2State = de.l2State
+		portador.r2State = de.r2State
+		portador.leftX = de.leftX
+		portador.leftY = de.leftY
+		portador.rightX = de.rightX
+		portador.rightY = de.rightY
+		portador.touches = de.touches
+		portador.gyroX = de.gyroX
+		portador.gyroY = de.gyroY
+		portador.gyroZ = de.gyroZ
+		portador.accelX = de.accelX
+		portador.accelY = de.accelY
+		portador.accelZ = de.accelZ
+		portador.orientX = de.orientX
+		portador.orientY = de.orientY
+		portador.orientZ = de.orientZ
+		portador.orientW = de.orientW
+		fisLX = de.leftX
+		fisLY = de.leftY
+		fisRX = de.rightX
+		fisRY = de.rightY
+	}
+
+	private fun lembrarEixosEnviados()
+	{
+		envLX = portador.leftX
+		envLY = portador.leftY
+		envRX = portador.rightX
+		envRY = portador.rightY
+	}
+
+	private fun aplicarSobreposicao(estado: ControllerState)
+	{
+		val a = ajusteMovimento
+		if(!a.ativo)
+			return
+		eixosMovimento[0] = estado.leftX
+		eixosMovimento[1] = estado.leftY
+		eixosMovimento[2] = estado.rightX
+		eixosMovimento[3] = estado.rightY
+		var yaw = 0f
+		var pitch = 0f
+		var olharOk = false
+		if(a.cabeca)
+		{
+			val bridge = xr
+			if(bridge != null && bridge.headLook(olharCabeca))
+			{
+				yaw = olharCabeca[0]
+				pitch = olharCabeca[1]
+				olharOk = true
+			}
+		}
+		val mov = movimento
+		val rollOk = a.inclinacao && mov != null && mov.rolagemValida
+		val roll = if(rollOk && mov != null) mov.rolagemPublicada else 0f
+		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, olharOk,
+				roll, rollOk, fisicoNoX, a)
+		estado.leftX = eixosMovimento[0]
+		estado.leftY = eixosMovimento[1]
+		estado.rightX = eixosMovimento[2]
+		estado.rightY = eixosMovimento[3]
+	}
+
+	private fun soltarEixosVirtuais()
+	{
+		val destino = session ?: return
+		if(!ajusteMovimento.ativo)
+			return
+		portador.leftX = fisLX
+		portador.leftY = fisLY
+		portador.rightX = fisRX
+		portador.rightY = fisRY
+		fisicoNoX = false
+		destino.setControllerState(portador)
+		lembrarEixosEnviados()
+	}
+
+	private fun lerAjuste() = MapeamentoDeMovimento.Ajuste(
+			qualityPrefs.headCamera,
+			StreamQualityPrefs.HEAD_SENS_GAIN[qualityPrefs.headSensitivity],
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_DEAD_DEG[qualityPrefs.headDeadzone]),
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_RANGE_YAW[qualityPrefs.headRange]),
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_RANGE_PITCH[qualityPrefs.headRange]),
+			qualityPrefs.headInvertY,
+			qualityPrefs.tiltSteering,
+			StreamQualityPrefs.TILT_SENS_GAIN[qualityPrefs.tiltSensitivity],
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_DEAD_DEG[qualityPrefs.tiltDeadzone]),
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_RANGE_DEG[qualityPrefs.tiltRange]),
+			qualityPrefs.tiltInvert)
+
+	private fun sincronizarMovimento()
+	{
+		val a = lerAjuste()
+		ajusteMovimento = a
+		movimento?.definirInclinacao(a.inclinacao,
+				StreamQualityPrefs.TILT_SMOOTH_MS[qualityPrefs.tiltSmoothing])
+		handler.removeCallbacks(pulsoMovimento)
+		if(a.ativo && !encerrando)
+			handler.post(pulsoMovimento)
+	}
+
+	private fun alternarPaginaMovimento()
+	{
+		paginaMovimento = !paginaMovimento
+		ultimoAjuste = KeyEvent.KEYCODE_BUTTON_THUMBL
+		ultimoAjusteMs = SystemClock.uptimeMillis()
+		trace(if(paginaMovimento) "Motion page" else "Screen page")
+		if(adjustMode)
+			renderHud()
+	}
+
+	private fun nomeDegrau(texto: String) = texto.replaceFirstChar { it.uppercase() }
+
+	/** Tecla da pagina de movimento. Devolve false quando a tecla nao e dela. */
+	private fun ajustarMovimento(tecla: Int): Boolean
+	{
+		when(tecla)
+		{
+			KeyEvent.KEYCODE_BUTTON_X ->
+			{
+				qualityPrefs.headCamera = !qualityPrefs.headCamera
+				trace("Head camera: " + if(qualityPrefs.headCamera) "on" else "off")
+			}
+			KeyEvent.KEYCODE_DPAD_UP ->
+				qualityPrefs.headSensitivity = (qualityPrefs.headSensitivity + 1) % 5
+			KeyEvent.KEYCODE_DPAD_DOWN ->
+				qualityPrefs.headSensitivity = (qualityPrefs.headSensitivity + 4) % 5
+			KeyEvent.KEYCODE_BUTTON_R1 ->
+				qualityPrefs.headDeadzone = (qualityPrefs.headDeadzone + 1) % 5
+			KeyEvent.KEYCODE_BUTTON_L1 ->
+				qualityPrefs.headDeadzone = (qualityPrefs.headDeadzone + 4) % 5
+			KeyEvent.KEYCODE_BUTTON_SELECT ->
+			{
+				val ligar = !qualityPrefs.tiltSteering
+				if(ligar)
+					movimento?.recentrarInclinacao()
+				qualityPrefs.tiltSteering = ligar
+				trace("Tilt steering: " + if(ligar) "on, neutral is where the controller is now" else "off")
+			}
+			KeyEvent.KEYCODE_DPAD_RIGHT ->
+				qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + 1) % 5
+			KeyEvent.KEYCODE_DPAD_LEFT ->
+				qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + 4) % 5
+			KeyEvent.KEYCODE_BUTTON_R2 ->
+				qualityPrefs.tiltRange = (qualityPrefs.tiltRange + 1) % 4
+			KeyEvent.KEYCODE_BUTTON_L2 ->
+				qualityPrefs.tiltRange = (qualityPrefs.tiltRange + 3) % 4
+			KeyEvent.KEYCODE_BUTTON_Y ->
+			{
+				qualityPrefs.headInvertY = !qualityPrefs.headInvertY
+				trace("Invert look: " + if(qualityPrefs.headInvertY) "on" else "off")
+			}
+			KeyEvent.KEYCODE_BUTTON_A ->
+			{
+				xr?.recenter()
+				movimento?.recentrarInclinacao()
+				trace("Recentered the screen and the steering neutral")
+			}
+			else -> return false
+		}
+		sincronizarMovimento()
+		return true
+	}
+
+	/**
 	 * Injeta o clique do touchpad direto no estado de toque do StreamInput.
 	 *
 	 * O getter controllerState do chiaki ja combina esse estado com o do
@@ -1176,7 +1443,7 @@ class VrStreamActivity: ComponentActivity()
 		val state = streamInput.touchControllerState
 		state.buttons = if(pressed) state.buttons or ControllerState.BUTTON_TOUCHPAD
 			else state.buttons and ControllerState.BUTTON_TOUCHPAD.inv()
-		session?.setControllerState(streamInput.controllerState)
+		enviarMapeado(streamInput.controllerState, session)
 	}
 
 	/**
@@ -1191,7 +1458,7 @@ class VrStreamActivity: ComponentActivity()
 			dedos.getOrNull(i)?.let { ControllerTouch(it.x.toUShort(), it.y.toUShort(), it.id.toByte()) }
 				?: ControllerTouch()
 		}
-		session?.setControllerState(streamInput.controllerState)
+		enviarMapeado(streamInput.controllerState, session)
 	}
 
 	/**
@@ -1529,6 +1796,39 @@ class VrStreamActivity: ComponentActivity()
 		val x = step(event.getAxisValue(MotionEvent.AXIS_HAT_X))
 		val y = step(event.getAxisValue(MotionEvent.AXIS_HAT_Y))
 
+		if(paginaMovimento)
+		{
+			var mudou = false
+			if(x != hatX)
+			{
+				hatX = x
+				if(x != 0)
+				{
+					qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + (if(x > 0) 1 else 4)) % 5
+					ultimoAjuste = if(x > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+					mudou = true
+				}
+			}
+			if(y != hatY)
+			{
+				hatY = y
+				if(y != 0)
+				{
+					// HAT_Y negativo e para cima.
+					qualityPrefs.headSensitivity = (qualityPrefs.headSensitivity + (if(y < 0) 1 else 4)) % 5
+					ultimoAjuste = if(y < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+					mudou = true
+				}
+			}
+			if(mudou)
+			{
+				ultimoAjusteMs = SystemClock.uptimeMillis()
+				sincronizarMovimento()
+				renderHud()
+			}
+			return
+		}
+
 		if(x != hatX)
 		{
 			hatX = x
@@ -1581,6 +1881,7 @@ class VrStreamActivity: ComponentActivity()
 		r3Solo = false
 		hatX = 0
 		hatY = 0
+		l3Solo = false
 		quitArmed = false
 		handler.removeCallbacks(holdTick)
 		handler.removeCallbacks(quitTick)
@@ -1611,8 +1912,22 @@ class VrStreamActivity: ComponentActivity()
 
 		// R3 sozinho no painel: liga e desliga os gatilhos, no soltar. No
 		// soltar porque so ali se sabe que nao era o comeco do acorde.
+		// L3 sozinho troca a pagina de movimento, pelo mesmo motivo.
 		if(isL3 && down)
 			r3Solo = false
+		if(isR3 && down || isR1 && down)
+			l3Solo = false
+		if(isL3)
+		{
+			if(down && event.repeatCount == 0)
+				l3Solo = adjustMode && !thumbRDown && !r1Down
+			else if(!down)
+			{
+				if(l3Solo && adjustMode)
+					alternarPaginaMovimento()
+				l3Solo = false
+			}
+		}
 		if(isR3)
 		{
 			if(down)
@@ -1770,7 +2085,7 @@ class VrStreamActivity: ComponentActivity()
 		for(keyCode in intArrayOf(KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR,
 				KeyEvent.KEYCODE_BUTTON_R1))
 			streamInput.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
-		session?.setControllerState(streamInput.controllerState)
+		enviarMapeado(streamInput.controllerState, session)
 	}
 
 	private fun handleAdjustKey(event: KeyEvent): Boolean
@@ -1793,8 +2108,22 @@ class VrStreamActivity: ComponentActivity()
 			return true
 		// Segurar repete so o que e passo de ajuste (direcional, R1/L1). Nos
 		// botoes que alternam ou ciclam, a repeticao girava o valor sem parar.
-		if(event.repeatCount > 0 && event.keyCode !in AJUSTES_QUE_REPETEM)
+		if(event.repeatCount > 0 && event.keyCode !in AJUSTES_QUE_REPETEM &&
+				!(paginaMovimento && (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 ||
+						event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)))
 			return true
+
+		if(paginaMovimento && event.keyCode != KeyEvent.KEYCODE_BUTTON_MODE &&
+				event.keyCode != KeyEvent.KEYCODE_BUTTON_START)
+		{
+			if(ajustarMovimento(event.keyCode))
+			{
+				ultimoAjuste = event.keyCode
+				ultimoAjusteMs = SystemClock.uptimeMillis()
+				renderHud()
+			}
+			return true
+		}
 
 		when(event.keyCode)
 		{
@@ -1811,7 +2140,10 @@ class VrStreamActivity: ComponentActivity()
 			KeyEvent.KEYCODE_BUTTON_L1 ->
 				screenPrefs.heightOffset = screenPrefs.heightOffset - ScreenPrefs.HEIGHT_STEP
 			KeyEvent.KEYCODE_BUTTON_A -> // Cross: recentrar
+			{
 				xr?.recenter()
+				movimento?.recentrarInclinacao()
+			}
 			KeyEvent.KEYCODE_BUTTON_Y -> // Triângulo: quanto do quarto aparece
 			{
 				val bridge = xr
@@ -2271,7 +2603,7 @@ class VrStreamActivity: ComponentActivity()
 		// transparente e o jogo aparece atras dela.
 		PainelDeAjuste.faixa(bitmap, StreamQualityPrefs.CHORD_NAMES[qualityPrefs.tuningChord].uppercase(),
 				Color.WHITE, "opens the settings panel",
-				"Move, resize and sharpen the screen, and click the touchpad. Same chord closes it.",
+				"Resize and sharpen. L3, while it is open, is motion. The same chord closes it.",
 				pilulaTitulo = true)
 
 		xr?.setHudBitmap(bitmap)
@@ -2370,6 +2702,57 @@ class VrStreamActivity: ComponentActivity()
 			gatilhos,
 			PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("PS"), "Touchpad click", "Map · closes this")
 		)
+
+		if(paginaMovimento)
+		{
+			val mov = listOf(
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Quadrado, "Head camera",
+						if(qualityPrefs.headCamera) "On" else "Off",
+						PainelDeAjuste.Extra.Chave(qualityPrefs.headCamera),
+						r(KeyEvent.KEYCODE_BUTTON_X)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalVertical, "Look sensitivity",
+						nomeDegrau(StreamQualityPrefs.HEAD_SENS_NAMES[qualityPrefs.headSensitivity]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_SENS_NAMES.size,
+								qualityPrefs.headSensitivity),
+						r(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L1  R1"), "Look deadzone",
+						nomeDegrau(StreamQualityPrefs.HEAD_DEAD_NAMES[qualityPrefs.headDeadzone]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_DEAD_NAMES.size,
+								qualityPrefs.headDeadzone),
+						r(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Tilt steering",
+						if(qualityPrefs.tiltSteering) "On" else "Off",
+						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltSteering),
+						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalHorizontal, "Tilt sensitivity",
+						nomeDegrau(StreamQualityPrefs.TILT_SENS_NAMES[qualityPrefs.tiltSensitivity]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_SENS_NAMES.size,
+								qualityPrefs.tiltSensitivity),
+						r(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L2  R2"), "Full tilt",
+						nomeDegrau(StreamQualityPrefs.TILT_RANGE_NAMES[qualityPrefs.tiltRange]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_RANGE_NAMES.size,
+								qualityPrefs.tiltRange),
+						r(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2))
+			)
+			val ajuste = listOf(
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Triangulo, "Invert look",
+						if(qualityPrefs.headInvertY) "On" else "Off",
+						PainelDeAjuste.Extra.Chave(qualityPrefs.headInvertY),
+						r(KeyEvent.KEYCODE_BUTTON_Y)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Cruz, "Recenter", "Screen and wheel",
+						realce = r(KeyEvent.KEYCODE_BUTTON_A)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L3"), "Screen page", "Back",
+						realce = r(KeyEvent.KEYCODE_BUTTON_THUMBL))
+			)
+			PainelDeAjuste.desenhar(bitmap, StreamQualityPrefs.CHORD_NAMES[qualityPrefs.tuningChord].uppercase(),
+					mov, ajuste, outros, medidores(),
+					titulo = "Motion controls",
+					secaoEsquerda = "MOTION",
+					secaoDireita = "ADJUST & CONTROLLER")
+			xr?.setHudBitmap(bitmap)
+			return
+		}
 
 		PainelDeAjuste.desenhar(bitmap, StreamQualityPrefs.CHORD_NAMES[qualityPrefs.tuningChord].uppercase(),
 				tela, imagem, outros, medidores())
