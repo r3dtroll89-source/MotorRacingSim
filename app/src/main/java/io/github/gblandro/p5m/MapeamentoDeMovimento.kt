@@ -92,17 +92,30 @@ object MapeamentoDeMovimento
 	 */
 	fun emGravidade(x: Float, y: Float, z: Float): FloatArray?
 	{
+		val g = FloatArray(3)
+		return if(emGravidade(x, y, z, g)) g else null
+	}
+
+	/** Escreve g em [out] (3 floats). False se a amostra nao e gravidade parada. */
+	fun emGravidade(x: Float, y: Float, z: Float, out: FloatArray): Boolean
+	{
 		val cru = sqrt(x * x + y * y + z * z)
 		if(cru < 0.2f)
-			return null
-		val g = if(cru > 3.5f)
-			floatArrayOf(x / 9.80665f, y / 9.80665f, z / 9.80665f)
+			return false
+		if(cru > 3.5f)
+		{
+			out[0] = x / 9.80665f
+			out[1] = y / 9.80665f
+			out[2] = z / 9.80665f
+		}
 		else
-			floatArrayOf(x, y, z)
-		val m = sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2])
-		if(m < 0.55f || m > 1.6f)
-			return null
-		return g
+		{
+			out[0] = x
+			out[1] = y
+			out[2] = z
+		}
+		val m = sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2])
+		return m >= 0.55f && m <= 1.6f
 	}
 
 	/**

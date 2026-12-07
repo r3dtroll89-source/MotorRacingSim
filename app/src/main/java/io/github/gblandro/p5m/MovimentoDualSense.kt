@@ -115,6 +115,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	private var gx = 0f; private var gy = 0f; private var gz = 0f
 	private var ax = 0f; private var ay = 1f; private var az = 0f
 	private var realX = 0f; private var realY = 1f; private var realZ = 0f
+	// Reusados na thread dos sensores: uma amostra por evento, sem alocar.
+	private val gravidade = FloatArray(3)
+	private val gravidade0 = FloatArray(3)
 	private var zeroX = 0f; private var zeroY = 0f; private var zeroZ = 0f
 	private val orientacao = Madgwick()
 	private var ultimoEnvioNs = 0L
@@ -362,24 +365,23 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 				Sensor.TYPE_ACCELEROMETER ->
 				{
 					amostrasAcel++
-					val g = MapeamentoDeMovimento.emGravidade(v[0], v[1], v[2])
-					if(g != null)
+					val gOk = MapeamentoDeMovimento.emGravidade(v[0], v[1], v[2], gravidade)
+					if(gOk)
 					{
-						realX = g[0]
-						realY = g[1]
-						realZ = g[2]
+						realX = gravidade[0]
+						realY = gravidade[1]
+						realZ = gravidade[2]
 					}
-					if(querRolagem && g != null)
-						notaEixo = atualizarRolagem(g, microssegundos)
+					if(querRolagem && gOk)
+						notaEixo = atualizarRolagem(gravidade, microssegundos)
 					if(querFiltro)
 					{
-						val emG = if(g != null) g else floatArrayOf(
-								v[0] / SensorManager.GRAVITY_EARTH,
-								v[1] / SensorManager.GRAVITY_EARTH,
-								v[2] / SensorManager.GRAVITY_EARTH)
-						realX = emG[0]
-						realY = emG[1]
-						realZ = emG[2]
+						if(!gOk)
+						{
+							realX = v[0] / SensorManager.GRAVITY_EARTH
+							realY = v[1] / SensorManager.GRAVITY_EARTH
+							realZ = v[2] / SensorManager.GRAVITY_EARTH
+						}
 						ax = realX - zeroX
 						ay = realY - zeroY
 						az = realZ - zeroZ
@@ -468,8 +470,10 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			return "Tilt steering: straight ahead, up ${nome[c]} roll ${nome[l]}, " +
 					"accel %.2f %.2f %.2f g".format(g[0], g[1], g[2])
 		}
-		val g0 = floatArrayOf(g0x, g0y, g0z)
-		val melhor = MapeamentoDeMovimento.lateralMelhor(g, g0, cima, lateral)
+		gravidade0[0] = g0x
+		gravidade0[1] = g0y
+		gravidade0[2] = g0z
+		val melhor = MapeamentoDeMovimento.lateralMelhor(g, gravidade0, cima, lateral)
 		if(melhor != lateral)
 		{
 			lateral = melhor
