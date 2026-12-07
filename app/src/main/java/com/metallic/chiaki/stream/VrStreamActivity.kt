@@ -287,6 +287,11 @@ class VrStreamActivity: ComponentActivity()
 	private var envLY: Short = 0
 	private var envRX: Short = 0
 	private var envRY: Short = 0
+	// O que o pulso calculou por ultimo, mesmo com o painel aberto (ai o jogo
+	// nao recebe). O medidor le isto.
+	private var prevLX: Short = 0
+	private var prevRX: Short = 0
+	private var prevRY: Short = 0
 	// Como esta sessao se anunciou ao console. Os gatilhos so chegam anunciado
 	// como DualSense, e o anuncio nao muda depois de conectar.
 	private var anunciouDualSense = false
@@ -355,7 +360,8 @@ class VrStreamActivity: ComponentActivity()
 			if(!adjustMode)
 				return
 			renderHud()
-			handler.postDelayed(this, METER_PERIOD_MS)
+			val espera = if(paginaMovimento) 200L else METER_PERIOD_MS
+			handler.postDelayed(this, espera)
 		}
 	}
 	/**
@@ -383,6 +389,14 @@ class VrStreamActivity: ComponentActivity()
 					if(android.os.Build.VERSION.SDK_INT >= 34) "ns" else "ms"))
 			espelho?.let { trace(it.janela()) }
 			movimento?.let { trace(it.janela()); avisarSeEnlaceLento(it.giroNaUltimaJanela) }
+			if(qualityPrefs.headCamera)
+			{
+				val yaw = Math.toDegrees(olharEstado.desvioYaw().toDouble())
+				val pitch = Math.toDegrees(olharEstado.desvioPitch().toDouble())
+				val px = (olharEstado.eixoX().toInt() * 100f / 32767f).toInt()
+				val py = (olharEstado.eixoY().toInt() * 100f / 32767f).toInt()
+				trace("Head camera: %.1f° yaw %.1f° pitch, stick %d%% %d%%".format(yaw, pitch, px, py))
+			}
 			verificarBateria()
 			// A vibracao que o console pediu, e nao a que o motor fez. Zero aqui
 			// com o jogo tremendo na tela quer dizer que o console nao esta
@@ -1207,20 +1221,26 @@ class VrStreamActivity: ComponentActivity()
 			if(encerrando)
 				return
 			val a = ajusteMovimento
-			if(a.ativo && !adjustMode && tecladoPin == null)
+			if(a.ativo && tecladoPin == null)
 			{
 				portador.leftX = fisLX
 				portador.leftY = fisLY
 				portador.rightX = fisRX
 				portador.rightY = fisRY
 				aplicarSobreposicao(portador)
-				if(portador.leftX != envLX || portador.leftY != envLY ||
-						portador.rightX != envRX || portador.rightY != envRY)
+				// O painel aberto nao manda o eixo ao jogo (ele foi solto ao
+				// abrir), mas o calculo continua: o medidor da pagina de
+				// movimento mostra o angulo e o analogico que sairiam.
+				if(!adjustMode && (portador.leftX != envLX || portador.leftY != envLY ||
+						portador.rightX != envRX || portador.rightY != envRY))
 				{
 					session?.setControllerState(portador)
 					lembrarEixosEnviados()
 					logControllerState(portador)
 				}
+				prevLX = portador.leftX
+				prevRX = portador.rightX
+				prevRY = portador.rightY
 			}
 			if(a.ativo)
 				handler.postDelayed(this, PULSO_MS)
@@ -1366,7 +1386,8 @@ class VrStreamActivity: ComponentActivity()
 			StreamQualityPrefs.HEAD_FEEL_CAP[feel],
 			StreamQualityPrefs.HEAD_FEEL_DRIFT_MS[feel],
 			StreamQualityPrefs.HEAD_FEEL_SMOOTH_MS[feel],
-			StreamQualityPrefs.HEAD_FEEL_SLEW[feel])
+			StreamQualityPrefs.HEAD_FEEL_SLEW[feel],
+			StreamQualityPrefs.HEAD_FEEL_FLOOR[feel])
 	}
 
 	private fun sincronizarMovimento()
@@ -1391,6 +1412,16 @@ class VrStreamActivity: ComponentActivity()
 	}
 
 	private fun nomeDegrau(texto: String) = texto.replaceFirstChar { it.uppercase() }
+
+	/** Valor da linha da camera: ligado, e o yaw que o painel esta vendo. */
+	private fun textoCabeca(): String
+	{
+		if(!qualityPrefs.headCamera)
+			return "Off"
+		if(!olharEstado.armado())
+			return "On · waiting"
+		return "On · %.0f°".format(Math.toDegrees(olharEstado.desvioYaw().toDouble()))
+	}
 
 	/** Valor da linha do volante: ligado, e o angulo que o painel esta vendo. */
 	private fun textoInclinacao(): String
@@ -2742,7 +2773,7 @@ class VrStreamActivity: ComponentActivity()
 		{
 			val mov = listOf(
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Quadrado, "Head camera",
-						if(qualityPrefs.headCamera) "On" else "Off",
+						textoCabeca(),
 						PainelDeAjuste.Extra.Chave(qualityPrefs.headCamera),
 						r(KeyEvent.KEYCODE_BUTTON_X)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalVertical, "Look sensitivity",
@@ -2849,11 +2880,22 @@ class VrStreamActivity: ComponentActivity()
 	private fun medidores(): List<PainelDeAjuste.Medidor>
 	{
 		val lista = ArrayList<PainelDeAjuste.Medidor>(6)
+		if(qualityPrefs.headCamera)
+		{
+			val yaw = Math.toDegrees(olharEstado.desvioYaw().toDouble())
+			val pitch = Math.toDegrees(olharEstado.desvioPitch().toDouble())
+			val px = (prevRX.toInt() * 100f / 32767f).toInt()
+			val py = (prevRY.toInt() * 100f / 32767f).toInt()
+			lista += PainelDeAjuste.Medidor("Head",
+					"%.0f° yaw  %.0f° pitch".format(yaw, pitch),
+					"stick $px%  $py%",
+					if(olharEstado.armado()) PainelDeAjuste.Estado.BOM else PainelDeAjuste.Estado.ATENCAO)
+		}
 		if(qualityPrefs.tiltSteering)
 		{
 			val m = movimento
 			val leitura = m?.diagTexto() ?: "waiting"
-			val pct = (envLX.toInt() * 100f / 32767f).toInt()
+			val pct = (prevLX.toInt() * 100f / 32767f).toInt()
 			lista += PainelDeAjuste.Medidor("Tilt", leitura, "stick $pct%",
 					if(m?.rolagemValida == true) PainelDeAjuste.Estado.BOM else PainelDeAjuste.Estado.ATENCAO)
 		}

@@ -773,45 +773,48 @@ class StreamQualityPrefs(context: Context)
 		/**
 		 * Camera pela cabeca e direcao pela inclinacao.
 		 *
-		 * Os ganhos multiplicam a inclinacao antes do corte. O angulo cheio,
-		 * em graus, e o que enche o analogico com ganho 1: 18 de yaw ainda
-		 * cabe numa tela de 70, e 12 de pitch cabem na altura dela. A rolagem
-		 * de 35 graus e um giro de pulso, nao um volante de kart.
+		 * Os ganhos multiplicam antes do corte. O yaw cheio padrao e 40 graus,
+		 * e o teto do olhar macio fica em 62% do analogico: um olhar pequeno
+		 * ja passa da zona morta do jogo, e um olhar grande nao trava o giro.
+		 * A rolagem padrao enche o eixo em cerca de 14 graus.
 		 */
-		const val HEAD_SENS_DEFAULT = 0
+		const val HEAD_SENS_DEFAULT = 1
 		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
-		val HEAD_SENS_GAIN = floatArrayOf(0.65f, 1.00f, 1.45f, 2.10f, 3.00f)
-		const val HEAD_DEAD_DEFAULT = 1
+		val HEAD_SENS_GAIN = floatArrayOf(0.90f, 1.00f, 1.35f, 1.85f, 2.50f)
+		const val HEAD_DEAD_DEFAULT = 2
 		val HEAD_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
-		val HEAD_DEAD_DEG = floatArrayOf(0f, 1f, 2f, 3.5f, 6f)
-		const val HEAD_RANGE_DEFAULT = 2
+		val HEAD_DEAD_DEG = floatArrayOf(0f, 0.5f, 1f, 2f, 4f)
+		const val HEAD_RANGE_DEFAULT = 1
 		val HEAD_RANGE_NAMES = listOf("tight", "normal", "wide", "far")
-		val HEAD_RANGE_YAW = floatArrayOf(36f, 48f, 64f, 90f)
-		val HEAD_RANGE_PITCH = floatArrayOf(24f, 32f, 42f, 58f)
+		val HEAD_RANGE_YAW = floatArrayOf(28f, 40f, 56f, 80f)
+		val HEAD_RANGE_PITCH = floatArrayOf(18f, 26f, 36f, 52f)
 		/**
-		 * Macio no inicio da lista. Expo acima de 1 deixa o centro manso,
-		 * o teto corta o giro maximo, a deriva faz um olhar parado soltar
-		 * a camera, e o filtro mais a rampa tiram o pulo.
+		 * Macio no inicio. O piso e a fracao de analogico no primeiro olhar
+		 * que sai da zona: abaixo disso o jogo come o eixo e a camera nao
+		 * anda. O teto impede o giro cheio da versao anterior. A deriva, so
+		 * nos dois primeiros degraus, faz um olhar parado soltar a camera
+		 * depois que ela ja andou.
 		 */
 		const val HEAD_FEEL_DEFAULT = 0
 		val HEAD_FEEL_NAMES = listOf("soft", "easy", "medium", "firm", "direct")
-		val HEAD_FEEL_EXPO = floatArrayOf(1.85f, 1.55f, 1.25f, 1.05f, 1.0f)
-		val HEAD_FEEL_CAP = floatArrayOf(0.28f, 0.42f, 0.62f, 0.85f, 1.0f)
-		val HEAD_FEEL_DRIFT_MS = floatArrayOf(900f, 560f, 280f, 120f, 0f)
-		val HEAD_FEEL_SMOOTH_MS = floatArrayOf(200f, 130f, 70f, 30f, 0f)
-		val HEAD_FEEL_SLEW = floatArrayOf(0.35f, 0.7f, 1.5f, 3.2f, 0f)
+		val HEAD_FEEL_EXPO = floatArrayOf(1.15f, 1.08f, 1.0f, 1.0f, 1.0f)
+		val HEAD_FEEL_CAP = floatArrayOf(0.62f, 0.78f, 0.92f, 1.0f, 1.0f)
+		val HEAD_FEEL_FLOOR = floatArrayOf(0.22f, 0.20f, 0.18f, 0.15f, 0f)
+		val HEAD_FEEL_DRIFT_MS = floatArrayOf(1800f, 1200f, 0f, 0f, 0f)
+		val HEAD_FEEL_SMOOTH_MS = floatArrayOf(70f, 40f, 25f, 0f, 0f)
+		val HEAD_FEEL_SLEW = floatArrayOf(0f, 0f, 0f, 0f, 0f)
 
 		const val TILT_SENS_DEFAULT = 2
 		val TILT_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
-		val TILT_SENS_GAIN = floatArrayOf(0.50f, 0.75f, 1.00f, 1.50f, 2.00f)
+		val TILT_SENS_GAIN = floatArrayOf(0.85f, 1.15f, 1.45f, 1.90f, 2.50f)
 		const val TILT_DEAD_DEFAULT = 2
 		val TILT_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
-		val TILT_DEAD_DEG = floatArrayOf(0f, 2f, 4f, 8f, 12f)
+		val TILT_DEAD_DEG = floatArrayOf(0f, 0.4f, 0.8f, 2f, 5f)
 		const val TILT_RANGE_DEFAULT = 1
 		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
-		val TILT_RANGE_DEG = floatArrayOf(20f, 35f, 50f, 70f)
-		const val TILT_SMOOTH_DEFAULT = 2
+		val TILT_RANGE_DEG = floatArrayOf(8f, 14f, 22f, 35f)
+		const val TILT_SMOOTH_DEFAULT = 1
 		val TILT_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
-		val TILT_SMOOTH_MS = floatArrayOf(0f, 20f, 40f, 90f)
+		val TILT_SMOOTH_MS = floatArrayOf(0f, 12f, 28f, 70f)
 	}
 }

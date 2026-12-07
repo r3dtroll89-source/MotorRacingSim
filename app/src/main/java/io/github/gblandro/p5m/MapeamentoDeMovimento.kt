@@ -34,6 +34,12 @@ object MapeamentoDeMovimento
 	 * para nao ficar piscando na fronteira. */
 	const val SOLTAR_FISICO = 5243
 
+	/**
+	 * O primeiro grau de inclinacao ja passa da zona morta que o jogo aplica
+	 * no analogico esquerdo. Fração do curso, nao um degrau no angulo.
+	 */
+	const val PISO_INCLINACAO = 0.20f
+
 	class Ajuste(
 		val cabeca: Boolean,
 		val sensCabeca: Float,
@@ -47,15 +53,21 @@ object MapeamentoDeMovimento
 		val anguloCheioRad: Float,
 		val inverterIncl: Boolean,
 		/** Curva do olhar: 1 e linear, maior deixa o centro mais manso. */
-		val expoOlhar: Float = 1.7f,
+		val expoOlhar: Float = 1.15f,
 		/** Teto da cabeca, fração do curso do analogico, antes da sensibilidade. */
-		val tetoOlhar: Float = 0.32f,
+		val tetoOlhar: Float = 0.62f,
 		/** Quanto a pose quieta demora a virar o novo reto, em ms. 0 segura o desvio. */
-		val derivaMs: Float = 850f,
+		val derivaMs: Float = 1800f,
 		/** Filtro do eixo da cabeca, em ms. 0 entrega na hora. */
-		val suaveMs: Float = 180f,
+		val suaveMs: Float = 70f,
 		/** Quanto o eixo da cabeca pode andar por segundo, em fração do curso. 0 nao limita. */
-		val rampaPorSegundo: Float = 0.45f)
+		val rampaPorSegundo: Float = 0f,
+		/**
+		 * Piso do analogico assim que o olhar sai da zona, em fração do curso.
+		 * Um jogo come os primeiros 10 a 25 por cento; sem este piso, um olhar
+		 * manso chega morto.
+		 */
+		val pisoOlhar: Float = 0.22f)
 	{
 		val ativo: Boolean get() = cabeca || inclinacao
 	}
@@ -240,23 +252,65 @@ object MapeamentoDeMovimento
 	/**
 	 * Fração de curso, de -1 a 1, para um desvio de olhar.
 	 *
-	 * A zona morta nao corta em degrau: o ganho nasce devagar. A curva
-	 * ([expo] > 1) deixa um olhar pequeno quase parado e so um giro maior
-	 * puxa o analogico. [teto] vezes [sens] e o maximo que a cabeca manda.
+	 * A zona morta nao corta em degrau: uma fracao de grau faz o ganho nascer.
+	 * [piso] e o analogico nesse instante, ja alem da zona morta do jogo, e
+	 * dali a curva sobe ate [teto] vezes [sens]. Sem o piso, um olhar de
+	 * poucos graus cabe inteiro na zona morta do jogo e a camera nao sai do lugar.
 	 */
 	fun respostaOlhar(angulo: Float, cheio: Float, zona: Float, expo: Float,
-			teto: Float, sens: Float): Float
+			teto: Float, sens: Float, piso: Float = 0.22f): Float
 	{
 		if(cheio <= 0.0001f)
 			return 0f
-		val x = (abs(angulo) / cheio).coerceAtMost(1f)
-		val d = (zona / cheio).coerceIn(0f, 0.8f)
-		val porta = if(d <= 0.0001f) 1f else degrauSuave(d * 0.25f, d * 1.6f, x)
+		val mag = abs(angulo)
+		if(mag <= 0.0005f)
+			return 0f
+		val ganho = (teto * sens).coerceIn(0f, 1f)
+		if(ganho <= 0f)
+			return 0f
+		val chao = piso.coerceIn(0f, ganho)
+		// Com zona zero, o piso nasce entre ~0,2° e ~0,7°, para o ruido da
+		// pose nao empurrar a camera e um olhar de verdade ja passar.
+		val borda = if(zona <= 0.0001f)
+			degrauSuave(0.003f, 0.012f, mag)
+		else
+			degrauSuave(zona * 0.35f, zona * 1.15f, mag)
+		if(borda <= 0f)
+			return 0f
+		val x = if(cheio <= zona) 1f
+			else ((mag - zona) / (cheio - zona)).coerceIn(0f, 1f)
 		val curva = x.toDouble().pow(expo.toDouble().coerceAtLeast(0.5)).toFloat()
-		var t = porta * curva * teto * sens
-		val limite = (teto * sens).coerceAtMost(1f)
-		if(t > limite)
-			t = limite
+		var t = (chao + (ganho - chao) * curva) * borda
+		if(t > ganho)
+			t = ganho
+		if(t > 1f)
+			t = 1f
+		return if(angulo < 0f) -t else t
+	}
+
+	/**
+	 * Fração de curso da inclinacao. Linear por cima de [piso]: o primeiro
+	 * grau que sai da zona ja vira o analogico, e o angulo cheio e que enche.
+	 * [sens] encurta esse angulo. A borda da zona e uma rampa curta, nao um degrau.
+	 */
+	fun respostaInclinacao(angulo: Float, cheio: Float, zona: Float, sens: Float,
+			piso: Float = PISO_INCLINACAO): Float
+	{
+		if(cheio <= 0.0001f)
+			return 0f
+		val mag = abs(angulo)
+		if(mag <= 0.0005f)
+			return 0f
+		val borda = if(zona <= 0.0001f)
+			degrauSuave(0.003f, 0.012f, mag)
+		else
+			degrauSuave(zona * 0.4f, zona * 1.15f, mag)
+		if(borda <= 0f)
+			return 0f
+		val x = ((mag - zona) / (cheio - zona).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
+		val u = (x * sens.coerceAtLeast(0f)).coerceIn(0f, 1f)
+		val chao = piso.coerceIn(0f, 0.45f)
+		var t = (chao + (1f - chao) * u) * borda
 		if(t > 1f)
 			t = 1f
 		return if(angulo < 0f) -t else t
@@ -280,9 +334,15 @@ object MapeamentoDeMovimento
 		private var ultimoNs = 0L
 		private var sx: Short = 0
 		private var sy: Short = 0
+		private var offYaw = 0f
+		private var offPitch = 0f
 
 		fun eixoX(): Short = sx
 		fun eixoY(): Short = sy
+		/** Desvio ainda nao acompanhado, em radianos. O painel mostra isto. */
+		fun desvioYaw(): Float = offYaw
+		fun desvioPitch(): Float = offPitch
+		fun armado(): Boolean = pronto
 
 		fun reiniciar()
 		{
@@ -291,6 +351,8 @@ object MapeamentoDeMovimento
 			fy = 0f
 			sx = 0
 			sy = 0
+			offYaw = 0f
+			offPitch = 0f
 			ultimoNs = 0L
 		}
 
@@ -308,10 +370,12 @@ object MapeamentoDeMovimento
 				sy = 0
 				return
 			}
-			var ax = respostaOlhar(yaw - neutroYaw, a.yawCheioRad, a.zonaCabecaRad,
-					a.expoOlhar, a.tetoOlhar, a.sensCabeca)
-			var ay = respostaOlhar(pitch - neutroPitch, a.pitchCheioRad, a.zonaCabecaRad,
-					a.expoOlhar, a.tetoOlhar, a.sensCabeca)
+			offYaw = yaw - neutroYaw
+			offPitch = pitch - neutroPitch
+			var ax = respostaOlhar(offYaw, a.yawCheioRad, a.zonaCabecaRad,
+					a.expoOlhar, a.tetoOlhar, a.sensCabeca, a.pisoOlhar)
+			var ay = respostaOlhar(offPitch, a.pitchCheioRad, a.zonaCabecaRad,
+					a.expoOlhar, a.tetoOlhar, a.sensCabeca, a.pisoOlhar)
 			// Olhar para cima e o analogico para cima, eixo negativo, salvo invertido.
 			ay = if(a.inverterY) ay else -ay
 			val alfaS = alfa(dt, a.suaveMs)
@@ -344,6 +408,8 @@ object MapeamentoDeMovimento
 			fy = suavizar(fy, 0f, alfaS)
 			sx = fracaoParaEixo(fx)
 			sy = fracaoParaEixo(fy)
+			offYaw = 0f
+			offPitch = 0f
 			pronto = false
 		}
 
@@ -371,7 +437,8 @@ object MapeamentoDeMovimento
 		if(a.inclinacao && rolagemValida)
 		{
 			val ang = if(a.inverterIncl) -rolagem else rolagem
-			val virtual = anguloParaEixo(ang, a.anguloCheioRad, a.zonaInclRad, a.sensIncl, false)
+			val virtual = fracaoParaEixo(respostaInclinacao(ang, a.anguloCheioRad,
+					a.zonaInclRad, a.sensIncl, PISO_INCLINACAO))
 			val absF = abs(eixos[0].toInt())
 			// Inclinacao parada nao pode apagar um analogico que a mao esta
 			// usando: se o eixo medido estiver errado, o volante ficaria morto.

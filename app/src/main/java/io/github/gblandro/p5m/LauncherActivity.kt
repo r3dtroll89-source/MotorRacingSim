@@ -1062,25 +1062,27 @@ class LauncherActivity: Activity()
 					.plus("below, are separate and can stay on.")
 
 	private fun headCameraHint() =
-		"A turn of the head eases the in-game camera, then lets it rest when you hold still. "
-				.plus("The screen stays put, and the right stick still adds on top. Soft by default. ")
-				.plus("Off until you turn it on. L3 inside Screen settings opens the same switches.")
+		"A small turn of the head moves the in-game camera, calmer than a full stick, "
+				.plus("and a held look eases off instead of spinning on. The screen stays put, ")
+				.plus("and the right stick still adds on top. Off until you turn it on. ")
+				.plus("L3 inside Screen settings opens the same switches, with the live angle.")
 
 	private fun lookSensitivityHint() =
-		"How strong a turn of the head is. Soft, the default, barely moves the camera. "
-				.plus("Sharp brings back a much quicker look.")
+		"How strong a turn of the head is. Low, the default, is a calm look that still moves. "
+				.plus("Sharp is much quicker.")
 
 	private fun lookFeelHint() =
-		"Soft eases in and settles when your head stops, so the camera does not keep spinning. "
-				.plus("Direct holds the turn for as long as you look away from the middle. "
-				.plus("L1 and R1 change this in Screen settings."))
+		"Soft, the default, starts the camera as soon as you look and lets a held look settle. "
+				.plus("Direct holds a stronger turn for as long as you look away from the middle. ")
+				.plus("L1 and R1 change this in Screen settings.")
 
 	private fun lookDeadzoneHint() =
-		"How far you can look before the camera starts. The edge is gradual, not a sudden step."
+		"How far you can look before the camera starts. The edge is gradual, not a sudden step. "
+				.plus("Normal is about one degree.")
 
 	private fun lookRangeHint() =
 		"How far you turn your head before the camera reaches this feel's strongest turn. "
-				.plus("Wide, the default, keeps a small glance very small.")
+				.plus("Normal, the default, is about 40 degrees.")
 
 	private fun invertLookHint() =
 		"Looking up pushes the camera down. For a game that already inverts the right stick."
@@ -1092,16 +1094,17 @@ class LauncherActivity: Activity()
 				.plus("on. The pose you are holding when it turns on is straight ahead. Immersive only.")
 
 	private fun tiltSensitivityHint() =
-		"How far a roll goes toward a full steer, on top of the angle below."
+		"How quickly a lean fills the steer. Medium, the default, is a light motorcycle: "
+				.plus("a small roll already turns.")
 
 	private fun tiltDeadzoneHint() =
-		"Roll that still counts as straight. Normal ignores a loose grip."
+		"Roll that still counts as straight. The edge is gradual. Normal is under a degree."
 
 	private fun tiltRangeHint() =
-		"How far you roll the controller for a full steer. Medium is about 35 degrees."
+		"How far you roll the controller for a full steer. Medium, the default, is about 14 degrees."
 
 	private fun tiltSmoothingHint() =
-		"How much the roll is calmed. Normal takes the jitter out. Off is the raw tilt, "
+		"How much the roll is calmed. Light, the default, stays quick. Off is the raw tilt, "
 				.plus("which can buzz. Heavy is slower to follow.")
 
 	private fun tiltInvertHint() =
