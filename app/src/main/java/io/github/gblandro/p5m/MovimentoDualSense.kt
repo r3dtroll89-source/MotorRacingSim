@@ -69,6 +69,28 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	@Volatile var suavizacaoMs = 40f
 	@Volatile var rolagemPublicada = 0f
 	@Volatile var rolagemValida = false
+	@Volatile var diagGraus = 0f
+		private set
+	@Volatile var diagCima = -1
+		private set
+	@Volatile var diagLateral = -1
+		private set
+
+	/** Linha curta para o painel e o diario. Nao aloca no caminho de cada eixo. */
+	fun diagTexto(): String
+	{
+		if(!inclinacaoAtiva)
+			return "off"
+		if(!ligado)
+			return "no sensor"
+		if(!rolagemValida)
+			return "waiting"
+		val nome = "XYZ"
+		val c = diagCima
+		val l = diagLateral
+		val eixos = if(c in 0..2 && l in 0..2) "up ${nome[c]} roll ${nome[l]}" else "roll"
+		return "%.0f° %s".format(diagGraus, eixos)
+	}
 
 	// A ultima leitura pronta para o console, e se o envio ja esta na fila da
 	// principal. O StreamInput do chiaki so e tocado pela principal (botoes,
@@ -93,6 +115,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	private var gx = 0f; private var gy = 0f; private var gz = 0f
 	private var ax = 0f; private var ay = 1f; private var az = 0f
 	private var realX = 0f; private var realY = 1f; private var realZ = 0f
+	// Reusados na thread dos sensores: uma amostra por evento, sem alocar.
+	private val gravidade = FloatArray(3)
+	private val gravidade0 = FloatArray(3)
 	private var zeroX = 0f; private var zeroY = 0f; private var zeroZ = 0f
 	private val orientacao = Madgwick()
 	private var ultimoEnvioNs = 0L
@@ -100,10 +125,16 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	// ligada escolhe o eixo de cima (Z no DualSense deitado, Y se o sensor
 	// vier o contrario) e zera a rolagem nessa pose.
 	private var escolherCima = true
-	private var cimaNoZ = true
+	private var cima = 2
+	private var lateral = 0
+	private var g0x = 0f
+	private var g0y = 0f
+	private var g0z = 1f
 	private var neutro = 0f
 	private var suave = 0f
 	private var ultimoRollUs = 0L
+	private var amostrasReto = 0
+	private var somaReto = 0f
 
 	// Para o diario.
 	@Volatile private var amostrasGiro = 0
@@ -195,23 +226,35 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 		val sm = controle.sensorManager
 		val acel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 		val giro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-		if(acel == null || giro == null)
+		if(acel == null && giro == null)
 		{
-			Trace.log(context, "Controller motion: '${controle.name}' has no " +
-					(if(acel == null) "accelerometer " else "") + (if(giro == null) "gyroscope" else ""))
+			Trace.log(context, "Controller motion: '${controle.name}' has no accelerometer or gyroscope")
 			return
 		}
+		if(acel == null)
+			Trace.log(context, "Controller motion: '${controle.name}' has no accelerometer; tilt steering has nothing to read")
+		if(giro == null)
+			Trace.log(context, "Controller motion: '${controle.name}' has no gyroscope; motion passthrough stays off")
 		val t = android.os.HandlerThread("p5m-movimento").also { it.start() }
 		threadSensores = t
 		val h = Handler(t.looper)
-		sm.registerListener(this, acel, PERIODO_US, h)
-		sm.registerListener(this, giro, PERIODO_US, h)
+		if(acel != null)
+			sm.registerListener(this, acel, PERIODO_US, h)
+		if(giro != null)
+			sm.registerListener(this, giro, PERIODO_US, h)
 		gerente = sm
 		dispositivo = controle.name
 		ligado = true
 		Trace.log(context, "Controller motion: reading '${controle.name}' " +
-				"(accel '${acel.name}' range ${acel.maximumRange}, gyro '${giro.name}' range ${giro.maximumRange})" +
-				if(enviar) "" else "; counted only, motion controls are off")
+				"(accel ${if(acel == null) "missing" else "'${acel.name}' range ${acel.maximumRange}"}, " +
+				"gyro ${if(giro == null) "missing" else "'${giro.name}' range ${giro.maximumRange}"})" +
+				when
+				{
+					enviar && inclinacaoAtiva -> ""
+					inclinacaoAtiva -> "; tilt steering, motion passthrough is off"
+					enviar -> ""
+					else -> "; counted only, motion controls are off"
+				})
 	}
 
 	fun desligar()
@@ -240,8 +283,11 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			zeroZ = realZ
 			orientacao.reiniciar()
 			escolherCima = true
+			amostrasReto = 0
+			somaReto = 0f
 			rolagemValida = false
 			rolagemPublicada = 0f
+			diagGraus = 0f
 		}
 		Trace.log(context, "Controller motion: the console asked for a motion reset")
 	}
@@ -252,15 +298,23 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 		synchronized(trava)
 		{
 			escolherCima = true
+			amostrasReto = 0
+			somaReto = 0f
 			rolagemValida = false
 			rolagemPublicada = 0f
+			diagGraus = 0f
 		}
 	}
 
 	fun definirInclinacao(ativa: Boolean, tauMs: Float)
 	{
 		suavizacaoMs = tauMs
+		val ligarAgora = ativa && !inclinacaoAtiva
 		inclinacaoAtiva = ativa
+		// O giroscopio para o console pode estar desligado. A rolagem precisa
+		// dos sensores mesmo assim, e o controle pode ter chegado depois.
+		if(ligarAgora && !ligado)
+			ligar()
 	}
 
 	/**
@@ -282,9 +336,10 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 		giroNaUltimaJanela = g
 		val a = amostrasAcel; amostrasAcel = 0
 		val (ox, oy, oz, ow) = synchronized(trava) { orientacao.paraOConsole() }
+		val tilt = if(inclinacaoAtiva) ", tilt ${diagTexto()}, accel %.2f %.2f %.2f".format(realX, realY, realZ) else ""
 		return "Controller motion 10s: $g gyro and $a accel samples from '$dispositivo', " +
 				"gyro %.2f %.2f %.2f rad/s, accel %.2f %.2f %.2f g, orient %.2f %.2f %.2f %.2f"
-					.format(gx, gy, gz, ax, ay, az, ox, oy, oz, ow)
+					.format(gx, gy, gz, ax, ay, az, ox, oy, oz, ow) + tilt
 	}
 
 	override fun onSensorChanged(event: SensorEvent)
@@ -310,13 +365,23 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 				Sensor.TYPE_ACCELEROMETER ->
 				{
 					amostrasAcel++
-					realX = v[0] / SensorManager.GRAVITY_EARTH
-					realY = v[1] / SensorManager.GRAVITY_EARTH
-					realZ = v[2] / SensorManager.GRAVITY_EARTH
-					if(querRolagem)
-						notaEixo = atualizarRolagem(microssegundos)
+					val gOk = MapeamentoDeMovimento.emGravidade(v[0], v[1], v[2], gravidade)
+					if(gOk)
+					{
+						realX = gravidade[0]
+						realY = gravidade[1]
+						realZ = gravidade[2]
+					}
+					if(querRolagem && gOk)
+						notaEixo = atualizarRolagem(gravidade, microssegundos)
 					if(querFiltro)
 					{
+						if(!gOk)
+						{
+							realX = v[0] / SensorManager.GRAVITY_EARTH
+							realY = v[1] / SensorManager.GRAVITY_EARTH
+							realZ = v[2] / SensorManager.GRAVITY_EARTH
+						}
 						ax = realX - zeroX
 						ay = realY - zeroY
 						az = realZ - zeroZ
@@ -380,43 +445,84 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	 * Chamado com [trava] segurada, so na amostra do acelerometro.
 	 * Devolve uma linha de diario quando acaba de escolher o reto, ou null.
 	 */
-	private fun atualizarRolagem(us: Long): String?
+	private fun atualizarRolagem(g: FloatArray, us: Long): String?
 	{
-		val mag = realX * realX + realY * realY + realZ * realZ
-		// Abaixo de 0,5 g a leitura ainda nao chegou, ou o controle esta em
-		// queda. Nao da para chamar isso de reto.
-		if(mag < 0.25f)
-			return null
 		if(escolherCima)
 		{
-			cimaNoZ = MapeamentoDeMovimento.cimaNoZ(realY, realZ)
-			neutro = MapeamentoDeMovimento.rolagem(realX, realY, realZ, cimaNoZ)
+			val (c, l) = MapeamentoDeMovimento.eixosDaGravidade(g)
+			cima = c
+			lateral = l
+			somaReto += MapeamentoDeMovimento.anguloNoPlano(g, c, l)
+			amostrasReto++
+			if(amostrasReto < 6)
+				return null
+			neutro = somaReto / amostrasReto
+			g0x = g[0]
+			g0y = g[1]
+			g0z = g[2]
 			suave = 0f
 			ultimoRollUs = us
 			escolherCima = false
-			rolagemPublicada = 0f
-			rolagemValida = true
-			return "Tilt steering: straight ahead is this pose, up axis is " +
-					if(cimaNoZ) "Z" else "Y"
+			amostrasReto = 0
+			somaReto = 0f
+			publicarRolagem(0f)
+			val nome = "XYZ"
+			return "Tilt steering: straight ahead, up ${nome[c]} roll ${nome[l]}, " +
+					"accel %.2f %.2f %.2f g".format(g[0], g[1], g[2])
 		}
-		val alvo = MapeamentoDeMovimento.rolagem(realX, realY, realZ, cimaNoZ) - neutro
+		gravidade0[0] = g0x
+		gravidade0[1] = g0y
+		gravidade0[2] = g0z
+		val melhor = MapeamentoDeMovimento.lateralMelhor(g, gravidade0, cima, lateral)
+		if(melhor != lateral)
+		{
+			// O repouso continua sendo a pose gravada. O angulo reto passa a
+			// ser o dessa pose no eixo que de fato se mexeu, entao a inclinacao
+			// que revelou o eixo ja vira o volante, em vez de virar o novo reto.
+			lateral = melhor
+			neutro = MapeamentoDeMovimento.anguloNoPlano(gravidade0, cima, melhor)
+			suave = 0f
+			ultimoRollUs = us
+			val nome = "XYZ"
+			val nota = "Tilt steering: roll axis corrected to ${nome[melhor]}, up ${nome[cima]}"
+			val alvo = MapeamentoDeMovimento.anguloNoPlano(g, cima, lateral) - neutro
+			publicarRolagem(alvo)
+			suave = alvo
+			return nota
+		}
+		val alvo = MapeamentoDeMovimento.anguloNoPlano(g, cima, lateral) - neutro
 		val dt = ((us - ultimoRollUs).coerceIn(0L, 50_000L)) / 1_000_000f
 		ultimoRollUs = us
 		suave = MapeamentoDeMovimento.suavizar(suave, alvo,
 				MapeamentoDeMovimento.alfa(dt, suavizacaoMs))
-		rolagemPublicada = suave
-		rolagemValida = true
+		publicarRolagem(suave)
 		return null
+	}
+
+	private fun publicarRolagem(rad: Float)
+	{
+		rolagemPublicada = rad
+		rolagemValida = true
+		diagGraus = Math.toDegrees(rad.toDouble()).toFloat()
+		diagCima = cima
+		diagLateral = lateral
 	}
 
 	private fun acharControle(): InputDevice?
 	{
-		val candidatos = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }.filter {
-			it.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD &&
-					it.sources and SOURCE_SENSOR == SOURCE_SENSOR
-		}
-		return candidatos.firstOrNull { it.name.contains("DualSense", ignoreCase = true) }
-			?: candidatos.firstOrNull()
+		if(Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+			return null
+		val todos = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
+		fun temAcel(d: InputDevice) = d.sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+		val comSensor = todos.filter { temAcel(it) }
+		// O bit SOURCE_SENSOR falta em alguns drivers do Quest. O acelerometro
+		// no proprio dispositivo e o que importa, e o nome DualSense ganha de
+		// um Touch que tambem tem sensor.
+		return comSensor.firstOrNull { it.name.contains("DualSense", ignoreCase = true) }
+			?: comSensor.firstOrNull {
+				it.sources and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD
+			}
+			?: comSensor.firstOrNull()
 	}
 
 	/** O Madgwick do chiaki, linha a linha, com o giro de 90 graus em x dele. */

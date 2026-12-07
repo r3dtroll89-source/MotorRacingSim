@@ -135,21 +135,31 @@ Both are off until you turn them on. They are independent of each other, and
 of **Motion controls** (that switch still sends the controller's gyro to the
 console, for games that read it themselves). The choice is remembered.
 
-**Head camera** drives the right stick, which is the in-game camera, from the
-headset. The screen stays where you put it. Looking a little away from its
-center — toward the edge, not past it — is what moves the camera, and the
-physical right stick still adds on top. Cross recenters the screen, and that
-center is the neutral for this mode.
+**Head camera** moves the right stick, which is the in-game camera, as you
+turn your head. A small deliberate look already moves the view: the stick
+starts just past a typical in-game deadzone, then grows calmly, and it never
+reaches the full-stick spin of the first version. Hold still and the camera
+eases off instead of spinning on. The screen stays where you put it, and the
+physical right stick still adds on top. Look sensitivity turns the strength
+up. Look feel runs from Soft to Direct; Direct holds the turn for as long as
+you look away from the middle. Cross recenters the screen. With the motion
+page open, the Head line shows your yaw and pitch and the right-stick percent
+that would be sent.
 
 **Tilt steering** uses the DualSense roll in place of the left stick's
-horizontal axis. Up and down stay on the stick. Push the stick sideways, past
-a short travel, and the stick takes over until you let it back. Turning the
-mode on takes the pose you are holding as straight ahead. Cross does that
-again, and so does a motion reset from the game.
+horizontal axis. A small lean already steers, the way a light motorcycle
+does: under a degree of deadzone, then a steady rise, full steer at about 14
+degrees by default. It does not need Motion controls to be on. Up and down
+stay on the stick. If the tilt is idle, the stick still steers. Push the
+stick sideways, past a short travel, and the stick takes over until you let
+it back. Turning the mode on takes the pose you are holding as straight
+ahead. Cross does that again, and so does a motion reset from the game. While
+the motion page is open it shows the roll angle and the stick percent.
 
 Open Screen settings with the usual chord, then press L3 by itself for the
-motion page: the two switches, sensitivity, look deadzone, how far a full
-steer is, and invert look. L3 again returns to the screen page. Look range,
+motion page: the two switches, look sensitivity, look feel, how far a full
+steer is, and invert look. L1 and R1 change look feel. L3 again returns to
+the screen page. Look range, look deadzone,
 tilt deadzone, smoothing and tilt invert are in the launcher under Controller,
 next to the same switches.
 

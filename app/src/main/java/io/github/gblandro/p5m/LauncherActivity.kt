@@ -262,6 +262,13 @@ class LauncherActivity: Activity()
 			prefs.headSensitivity = (prefs.headSensitivity + 1) % 5
 			Log.i(TAG, "Look sensitivity: ${StreamQualityPrefs.HEAD_SENS_NAMES[prefs.headSensitivity]}")
 		})
+		coluna.addView(linha("Look feel",
+				{ nome(StreamQualityPrefs.HEAD_FEEL_NAMES[prefs.headFeel]) }, { lookFeelHint() },
+				degraus = { StreamQualityPrefs.HEAD_FEEL_NAMES.size to prefs.headFeel },
+				anterior = { prefs.headFeel = (prefs.headFeel + 4) % 5 }) {
+			prefs.headFeel = (prefs.headFeel + 1) % 5
+			Log.i(TAG, "Look feel: ${StreamQualityPrefs.HEAD_FEEL_NAMES[prefs.headFeel]}")
+		})
 		coluna.addView(linha("Look deadzone",
 				{ nome(StreamQualityPrefs.HEAD_DEAD_NAMES[prefs.headDeadzone]) }, { lookDeadzoneHint() },
 				degraus = { StreamQualityPrefs.HEAD_DEAD_NAMES.size to prefs.headDeadzone },
@@ -1055,20 +1062,27 @@ class LauncherActivity: Activity()
 					.plus("below, are separate and can stay on.")
 
 	private fun headCameraHint() =
-		"Looking away from the middle of the screen moves the in-game camera, on the right "
-				.plus("stick. The screen stays where it is: a small glance toward its edge is a full ")
-				.plus("turn, and the physical stick still adds on top. Off until you turn it on. ")
-				.plus("In game, L3 inside Screen settings opens the same switches. Immersive only.")
+		"A small turn of the head moves the in-game camera, calmer than a full stick, "
+				.plus("and a held look eases off instead of spinning on. The screen stays put, ")
+				.plus("and the right stick still adds on top. Off until you turn it on. ")
+				.plus("L3 inside Screen settings opens the same switches, with the live angle.")
 
 	private fun lookSensitivityHint() =
-		"How quickly a glance becomes a full camera turn. Medium uses the range below as-is."
+		"How strong a turn of the head is. Low, the default, is a calm look that still moves. "
+				.plus("Sharp is much quicker.")
+
+	private fun lookFeelHint() =
+		"Soft, the default, starts the camera as soon as you look and lets a held look settle. "
+				.plus("Direct holds a stronger turn for as long as you look away from the middle. ")
+				.plus("L1 and R1 change this in Screen settings.")
 
 	private fun lookDeadzoneHint() =
-		"How far you can look before the camera moves. Normal ignores a small sway of the head."
+		"How far you can look before the camera starts. The edge is gradual, not a sudden step. "
+				.plus("Normal is about one degree.")
 
 	private fun lookRangeHint() =
-		"How far from the middle of the screen a full camera turn is. Normal, about 18 degrees "
-				.plus("sideways, stays on the picture. Far can look past the edge.")
+		"How far you turn your head before the camera reaches this feel's strongest turn. "
+				.plus("Normal, the default, is about 40 degrees.")
 
 	private fun invertLookHint() =
 		"Looking up pushes the camera down. For a game that already inverts the right stick."
@@ -1080,16 +1094,17 @@ class LauncherActivity: Activity()
 				.plus("on. The pose you are holding when it turns on is straight ahead. Immersive only.")
 
 	private fun tiltSensitivityHint() =
-		"How far a roll goes toward a full steer, on top of the angle below."
+		"How quickly a lean fills the steer. Medium, the default, is a light motorcycle: "
+				.plus("a small roll already turns.")
 
 	private fun tiltDeadzoneHint() =
-		"Roll that still counts as straight. Normal ignores a loose grip."
+		"Roll that still counts as straight. The edge is gradual. Normal is under a degree."
 
 	private fun tiltRangeHint() =
-		"How far you roll the controller for a full steer. Medium is about 35 degrees."
+		"How far you roll the controller for a full steer. Medium, the default, is about 14 degrees."
 
 	private fun tiltSmoothingHint() =
-		"How much the roll is calmed. Normal takes the jitter out. Off is the raw tilt, "
+		"How much the roll is calmed. Light, the default, stays quick. Off is the raw tilt, "
 				.plus("which can buzz. Heavy is slower to follow.")
 
 	private fun tiltInvertHint() =
