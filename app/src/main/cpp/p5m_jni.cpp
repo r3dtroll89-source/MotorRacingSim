@@ -311,6 +311,18 @@ JNIEXPORT void JNICALL JNI_FCN(nativeRecenter)(JNIEnv *, jobject, jlong ptr)
 		Handle(ptr)->Recenter();
 }
 
+JNIEXPORT jboolean JNICALL JNI_FCN(nativeHeadLook)(JNIEnv *env, jobject, jlong ptr, jfloatArray out)
+{
+	if(!ptr || !out || env->GetArrayLength(out) < 2)
+		return JNI_FALSE;
+	float yaw = 0.0f, pitch = 0.0f;
+	if(!Handle(ptr)->CopyHeadLook(&yaw, &pitch))
+		return JNI_FALSE;
+	float v[2] = {yaw, pitch};
+	env->SetFloatArrayRegion(out, 0, 2, v);
+	return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL JNI_FCN(nativeDestroy)(JNIEnv *, jobject, jlong ptr)
 {
 	if(!ptr)

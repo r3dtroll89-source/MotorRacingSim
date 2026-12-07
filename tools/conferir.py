@@ -134,6 +134,13 @@ def ciclos():
         "brightness": ["BRIGHTNESS_NAMES", "BRIGHTNESS_SCALE"],
         "spatialAudio": ["SPATIAL_NAMES", "SPATIAL_STRENGTH"],
         "cinema": ["CINEMA_NAMES", "CINEMA_GRADE"],
+        "headSensitivity": ["HEAD_SENS_NAMES", "HEAD_SENS_GAIN"],
+        "headDeadzone": ["HEAD_DEAD_NAMES", "HEAD_DEAD_DEG"],
+        "headRange": ["HEAD_RANGE_NAMES", "HEAD_RANGE_YAW", "HEAD_RANGE_PITCH"],
+        "tiltSensitivity": ["TILT_SENS_NAMES", "TILT_SENS_GAIN"],
+        "tiltDeadzone": ["TILT_DEAD_NAMES", "TILT_DEAD_DEG"],
+        "tiltRange": ["TILT_RANGE_NAMES", "TILT_RANGE_DEG"],
+        "tiltSmoothing": ["TILT_SMOOTH_NAMES", "TILT_SMOOTH_MS"],
     }
 
     modulos, tetos = {}, {}

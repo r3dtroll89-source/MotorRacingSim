@@ -345,6 +345,16 @@ public:
 	// Zera a orientacao: a tela volta para a frente de onde a cabeca olha agora.
 	void Recenter();
 
+	/**
+	 * Quanto a cabeca olhou para fora do centro da tela, em radianos.
+	 *
+	 * Yaw positivo e olhar para a direita do centro; pitch positivo e olhar
+	 * para cima dele. A tela continua no lugar: isto so alimenta o analogico
+	 * direito quando o modo de camera pela cabeca esta ligado. Falso quando
+	 * o rastreio da orientacao nao vale neste quadro.
+	 */
+	bool CopyHeadLook(float *yaw, float *pitch) const;
+
 	bool PassthroughSupported() const { return passthrough_supported_; }
 
 	void Destroy();
@@ -481,6 +491,12 @@ private:
 	// compor as camadas; serve de teto para a disparidade do olho sintetizado,
 	// porque acima dela os olhos teriam de divergir.
 	std::atomic<float> ipd_meters_{0.0f};
+
+	// Olhar em relacao ao centro da tela, publicado todo quadro com orientacao
+	// valida. Quem le e a thread de entrada, por atomicos, sem JNI no quadro.
+	std::atomic<float> head_look_yaw_{0.0f};
+	std::atomic<float> head_look_pitch_{0.0f};
+	std::atomic<bool> head_look_valid_{false};
 
 	// Forca e convergencia do olho sintetizado, ajustaveis em jogo. A forca e
 	// fracao, de 0 a 1, de um orcamento que sai da IPD e do tamanho da tela.

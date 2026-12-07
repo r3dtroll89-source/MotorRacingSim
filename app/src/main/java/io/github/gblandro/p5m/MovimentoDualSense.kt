@@ -60,6 +60,16 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	 */
 	private val enviar = StreamQualityPrefs(context).motionControls
 
+	/**
+	 * A rolagem do controle vira o eixo horizontal do analogico esquerdo.
+	 * Independente de [enviar]: o giroscopio que o jogo le continua sendo o
+	 * outro interruptor. Quem escreve e a principal; quem le e esta thread.
+	 */
+	@Volatile var inclinacaoAtiva = false
+	@Volatile var suavizacaoMs = 40f
+	@Volatile var rolagemPublicada = 0f
+	@Volatile var rolagemValida = false
+
 	// A ultima leitura pronta para o console, e se o envio ja esta na fila da
 	// principal. O StreamInput do chiaki so e tocado pela principal (botoes,
 	// analogicos); o movimento entra por ela tambem, sem virar a segunda
@@ -86,6 +96,14 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	private var zeroX = 0f; private var zeroY = 0f; private var zeroZ = 0f
 	private val orientacao = Madgwick()
 	private var ultimoEnvioNs = 0L
+	// A pose em que o jogador disse "reto". A primeira amostra com a direcao
+	// ligada escolhe o eixo de cima (Z no DualSense deitado, Y se o sensor
+	// vier o contrario) e zera a rolagem nessa pose.
+	private var escolherCima = true
+	private var cimaNoZ = true
+	private var neutro = 0f
+	private var suave = 0f
+	private var ultimoRollUs = 0L
 
 	// Para o diario.
 	@Volatile private var amostrasGiro = 0
@@ -221,8 +239,28 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			zeroY = realY - 1f
 			zeroZ = realZ
 			orientacao.reiniciar()
+			escolherCima = true
+			rolagemValida = false
+			rolagemPublicada = 0f
 		}
 		Trace.log(context, "Controller motion: the console asked for a motion reset")
+	}
+
+	/** A pose de agora passa a ser reto. A proxima amostra e que mede. */
+	fun recentrarInclinacao()
+	{
+		synchronized(trava)
+		{
+			escolherCima = true
+			rolagemValida = false
+			rolagemPublicada = 0f
+		}
+	}
+
+	fun definirInclinacao(ativa: Boolean, tauMs: Float)
+	{
+		suavizacaoMs = tauMs
+		inclinacaoAtiva = ativa
 	}
 
 	/**
@@ -252,7 +290,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	override fun onSensorChanged(event: SensorEvent)
 	{
 		val v = event.values
-		if(!enviar)
+		val querFiltro = enviar
+		val querRolagem = inclinacaoAtiva
+		if(!querFiltro && !querRolagem)
 		{
 			when(event.sensor.type)
 			{
@@ -262,7 +302,8 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			return
 		}
 		val microssegundos = event.timestamp / 1000L
-		synchronized(trava)
+		var notaEixo: String? = null
+		val conhecido = synchronized(trava)
 		{
 			when(event.sensor.type)
 			{
@@ -272,28 +313,48 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 					realX = v[0] / SensorManager.GRAVITY_EARTH
 					realY = v[1] / SensorManager.GRAVITY_EARTH
 					realZ = v[2] / SensorManager.GRAVITY_EARTH
-					ax = realX - zeroX
-					ay = realY - zeroY
-					az = realZ - zeroZ
-					orientacao.atualizar(gx, gy, gz, ax, ay, az, microssegundos)
+					if(querRolagem)
+						notaEixo = atualizarRolagem(microssegundos)
+					if(querFiltro)
+					{
+						ax = realX - zeroX
+						ay = realY - zeroY
+						az = realZ - zeroZ
+						orientacao.atualizar(gx, gy, gz, ax, ay, az, microssegundos)
+					}
+					true
 				}
 				Sensor.TYPE_GYROSCOPE ->
 				{
 					amostrasGiro++
-					gx = v[0]
-					gy = v[1]
-					gz = v[2]
-					orientacao.atualizar(gx, gy, gz, ax, ay, az, microssegundos)
+					if(querFiltro)
+					{
+						gx = v[0]
+						gy = v[1]
+						gz = v[2]
+						orientacao.atualizar(gx, gy, gz, ax, ay, az, microssegundos)
+					}
+					true
 				}
-				else -> return
+				else -> false
 			}
 		}
+		if(!conhecido)
+			return
+		val nota = notaEixo
+		if(nota != null)
+			Trace.log(context, nota)
 		if(!primeiraAnotada)
 		{
 			primeiraAnotada = true
 			Trace.log(context, "Controller motion: first sample, ${event.sensor.name} " +
 					v.joinToString(" ") { "%.3f".format(it) })
 		}
+		// A rolagem ja foi publicada nos volatiles. O envio ao console so
+		// existe quando o jogo e que le o giroscopio; sem isso, este retorno
+		// e o que separa as duas funcoes.
+		if(!querFiltro)
+			return
 		// Os dois sensores juntos passam de 400 amostras por segundo, e cada
 		// envio atravessa o JNI. O chiaki manda o estado ao console no maximo a
 		// cada 8 ms; mais que isso aqui so gastaria CPU.
@@ -314,6 +375,39 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	}
 
 	override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+
+	/**
+	 * Chamado com [trava] segurada, so na amostra do acelerometro.
+	 * Devolve uma linha de diario quando acaba de escolher o reto, ou null.
+	 */
+	private fun atualizarRolagem(us: Long): String?
+	{
+		val mag = realX * realX + realY * realY + realZ * realZ
+		// Abaixo de 0,5 g a leitura ainda nao chegou, ou o controle esta em
+		// queda. Nao da para chamar isso de reto.
+		if(mag < 0.25f)
+			return null
+		if(escolherCima)
+		{
+			cimaNoZ = MapeamentoDeMovimento.cimaNoZ(realY, realZ)
+			neutro = MapeamentoDeMovimento.rolagem(realX, realY, realZ, cimaNoZ)
+			suave = 0f
+			ultimoRollUs = us
+			escolherCima = false
+			rolagemPublicada = 0f
+			rolagemValida = true
+			return "Tilt steering: straight ahead is this pose, up axis is " +
+					if(cimaNoZ) "Z" else "Y"
+		}
+		val alvo = MapeamentoDeMovimento.rolagem(realX, realY, realZ, cimaNoZ) - neutro
+		val dt = ((us - ultimoRollUs).coerceIn(0L, 50_000L)) / 1_000_000f
+		ultimoRollUs = us
+		suave = MapeamentoDeMovimento.suavizar(suave, alvo,
+				MapeamentoDeMovimento.alfa(dt, suavizacaoMs))
+		rolagemPublicada = suave
+		rolagemValida = true
+		return null
+	}
 
 	private fun acharControle(): InputDevice?
 	{

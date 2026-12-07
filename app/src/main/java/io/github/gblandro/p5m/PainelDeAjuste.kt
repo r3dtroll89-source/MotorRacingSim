@@ -110,7 +110,10 @@ object PainelDeAjuste
 	 * (3D, gatilhos, touchpad), e [medidores] ate cinco.
 	 */
 	fun desenhar(bitmap: Bitmap, atalho: String, tela: List<Linha>, imagem: List<Linha>,
-			outros: List<Linha>, medidores: List<Medidor>)
+			outros: List<Linha>, medidores: List<Medidor>,
+			titulo: String = "Screen settings",
+			secaoEsquerda: String = "SCREEN",
+			secaoDireita: String = "PICTURE & CONTROLLER")
 	{
 		val canvas = Canvas(bitmap)
 		canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
@@ -118,13 +121,13 @@ object PainelDeAjuste
 		val h = bitmap.height.toFloat()
 		fundo(canvas, RectF(8f, 8f, w - 8f, h - 8f))
 
-		cabecalho(canvas, w, atalho)
+		cabecalho(canvas, w, atalho, titulo)
 
 		val largura = (w - 2 * MARGEM - (COLUNAS - 1) * VAO) / COLUNAS
 		fun coluna(i: Int) = (MARGEM + i * (largura + VAO)).let { it to it + largura }
 
-		secao(canvas, coluna(0).first, coluna(1).second, 146f, "SCREEN")
-		secao(canvas, coluna(2).first, coluna(3).second, 146f, "PICTURE & CONTROLLER")
+		secao(canvas, coluna(0).first, coluna(1).second, 146f, secaoEsquerda)
+		secao(canvas, coluna(2).first, coluna(3).second, 146f, secaoDireita)
 		secao(canvas, coluna(4).first, coluna(4).second, 146f, "LIVE")
 
 		val colunas = listOf(tela.take(3), tela.drop(3).take(3), imagem.take(3), outros.take(3))
@@ -142,7 +145,7 @@ object PainelDeAjuste
 		medidores(canvas, coluna(4).first, coluna(4).second, medidores)
 	}
 
-	private fun cabecalho(canvas: Canvas, w: Float, atalho: String)
+	private fun cabecalho(canvas: Canvas, w: Float, atalho: String, tituloTela: String)
 	{
 		val titulo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 			color = TEXTO
@@ -159,8 +162,8 @@ object PainelDeAjuste
 			textSize = 34f
 			typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
 		}
-		canvas.drawText("Screen settings", x, 78f, nomeDaTela)
-		x += nomeDaTela.measureText("Screen settings") + 32f
+		canvas.drawText(tituloTela, x, 78f, nomeDaTela)
+		x += nomeDaTela.measureText(tituloTela) + 32f
 		canvas.drawCircle(x + 7f, 66f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cor(Estado.ATENCAO) })
 		// O jogo nao pausa: so os botoes do painel deixam de ir ao console, e os
 		// analogicos ficam mudos. Dizer "pausado" seria prometer o que nao ha.

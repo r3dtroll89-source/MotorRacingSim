@@ -129,6 +129,30 @@ panel would pop open mid-fight. If that combination gets in your way, **Settings
 chord** in the launcher switches it to plain L3 + R3, or to holding both sticks
 for a second.
 
+### Head camera and tilt steering
+
+Both are off until you turn them on. They are independent of each other, and
+of **Motion controls** (that switch still sends the controller's gyro to the
+console, for games that read it themselves). The choice is remembered.
+
+**Head camera** drives the right stick, which is the in-game camera, from the
+headset. The screen stays where you put it. Looking a little away from its
+center — toward the edge, not past it — is what moves the camera, and the
+physical right stick still adds on top. Cross recenters the screen, and that
+center is the neutral for this mode.
+
+**Tilt steering** uses the DualSense roll in place of the left stick's
+horizontal axis. Up and down stay on the stick. Push the stick sideways, past
+a short travel, and the stick takes over until you let it back. Turning the
+mode on takes the pose you are holding as straight ahead. Cross does that
+again, and so does a motion reset from the game.
+
+Open Screen settings with the usual chord, then press L3 by itself for the
+motion page: the two switches, sensitivity, look deadzone, how far a full
+steer is, and invert look. L3 again returns to the screen page. Look range,
+tilt deadzone, smoothing and tilt invert are in the launcher under Controller,
+next to the same switches.
+
 To **end the session**, open that panel and hold Circle for a second. Closing
 the app from the system menu works too, but it kills the process without
 telling the console, and then your PS5 spends a while thinking Remote Play is
