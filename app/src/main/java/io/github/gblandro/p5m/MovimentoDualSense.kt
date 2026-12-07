@@ -476,16 +476,19 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 		val melhor = MapeamentoDeMovimento.lateralMelhor(g, gravidade0, cima, lateral)
 		if(melhor != lateral)
 		{
+			// O repouso continua sendo a pose gravada. O angulo reto passa a
+			// ser o dessa pose no eixo que de fato se mexeu, entao a inclinacao
+			// que revelou o eixo ja vira o volante, em vez de virar o novo reto.
 			lateral = melhor
-			neutro = MapeamentoDeMovimento.anguloNoPlano(g, cima, melhor)
-			g0x = g[0]
-			g0y = g[1]
-			g0z = g[2]
+			neutro = MapeamentoDeMovimento.anguloNoPlano(gravidade0, cima, melhor)
 			suave = 0f
 			ultimoRollUs = us
-			publicarRolagem(0f)
 			val nome = "XYZ"
-			return "Tilt steering: roll axis corrected to ${nome[melhor]}, up ${nome[cima]}"
+			val nota = "Tilt steering: roll axis corrected to ${nome[melhor]}, up ${nome[cima]}"
+			val alvo = MapeamentoDeMovimento.anguloNoPlano(g, cima, lateral) - neutro
+			publicarRolagem(alvo)
+			suave = alvo
+			return nota
 		}
 		val alvo = MapeamentoDeMovimento.anguloNoPlano(g, cima, lateral) - neutro
 		val dt = ((us - ultimoRollUs).coerceIn(0L, 50_000L)) / 1_000_000f
