@@ -314,6 +314,75 @@ fun main() {
     }
     check(firme.fracao() > parado + 0.05f) { "${firme.fracao()} vs $parado" }
     println("PASS: tremor inside the play does not move a held lean, and a real lean does")
+
+    val direita = m.taxaGuinada(0f, 0f, -1f, 0f, 0f, 1f)
+    val esquerda = m.taxaGuinada(0f, 0f, 1f, 0f, 0f, 1f)
+    val rolou = m.taxaGuinada(1f, 0f, 0f, 0f, 0f, 1f)
+    check(direita > 0.9f) { direita }
+    check(esquerda < -0.9f) { esquerda }
+    check(abs(rolou) < 1e-5f) { rolou }
+    val inclinado = m.taxaGuinada(0f, -0.6f, -0.8f, 0f, 0.6f, 0.8f)
+    check(inclinado > 0.9f) { inclinado }
+    println("PASS: yaw is rotation around gravity, and a lean does not yaw")
+
+    val cheioR = m.radianos(32f)
+    val zonaR = m.radianos(1f)
+    fun giro(graus: Float) = abs(m.respostaInclinacao(m.radianos(graus), cheioR, zonaR, 1f, 1.2f))
+    val g2 = giro(2f)
+    val g5 = giro(5f)
+    val g10 = giro(10f)
+    val g20 = giro(20f)
+    val g30 = giro(30f)
+    check(g2 in 0.02f..0.06f) { g2 }
+    check(g5 in 0.08f..0.16f) { g5 }
+    check(g10 in 0.20f..0.32f) { g10 }
+    check(g20 in 0.50f..0.68f) { g20 }
+    check(g30 in 0.85f..0.98f) { g30 }
+    check(giro(32f) > 0.98f)
+    check(g2 < g5 && g5 < g10 && g10 < g20 && g20 < g30)
+    println("PASS: a wrist twist fills near 32 degrees and still has room at 20")
+    println("ROTATION " + listOf(2f, 5f, 10f, 20f, 30f).joinToString(" ") {
+        "${it.toInt()}deg=${"%.1f".format(giro(it) * 100f)}%"
+    })
+
+    val gEstado = MapeamentoDeMovimento.GuinadaEstado()
+    val teto = m.radianos(32f)
+    fun marchar(estado: MapeamentoDeMovimento.GuinadaEstado, taxa: Float, modulo: Float, segundos: Float, limite: Float = teto) {
+        var falta = segundos
+        while(falta > 1e-6f) {
+            val d = if(falta > 0.004f) 0.004f else falta
+            estado.atualizar(taxa, modulo, d, limite)
+            falta -= d
+        }
+    }
+    marchar(gEstado, 0.03f, 0.01f, 1.2f)
+    check(gEstado.biasPronto)
+    check(abs(gEstado.bias - 0.03f) < 0.008f) { gEstado.bias }
+    check(abs(gEstado.angulo) < 0.03f) { gEstado.angulo }
+    println("PASS: a still controller calibrates gyro bias and does not walk the wheel")
+
+    gEstado.reiniciar()
+    marchar(gEstado, 2f, 2f, 0.1745f)
+    val vinteGraus = gEstado.angulo
+    check(abs(vinteGraus - m.radianos(20f)) < 0.03f) { vinteGraus }
+    marchar(gEstado, 0.03f, 0.01f, 2f)
+    check(abs(gEstado.angulo - vinteGraus) < 0.02f) { gEstado.angulo }
+    println("PASS: a held turn stays put while the controller is still")
+
+    gEstado.reiniciar()
+    marchar(gEstado, 1f, 1f, 0.0524f)
+    val perto = gEstado.angulo
+    check(perto > m.radianos(2f) && perto < m.radianos(4.5f)) { perto }
+    marchar(gEstado, 0.03f, 0.01f, 8f)
+    check(abs(gEstado.angulo) < abs(perto) * 0.55f) { gEstado.angulo }
+    println("PASS: drift near center leaks back, and only near center")
+
+    gEstado.reiniciar()
+    marchar(gEstado, 3f, 3f, 1f)
+    check(abs(gEstado.angulo - teto) < 1e-4f) { gEstado.angulo }
+    marchar(gEstado, -3f, 3f, 0.05f)
+    check(gEstado.angulo < teto - 0.1f) { gEstado.angulo }
+    println("PASS: twisting past full lock does not hide extra angle")
 }
 
 @Suppress("unused")

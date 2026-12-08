@@ -511,6 +511,17 @@ class StreamQualityPrefs(context: Context)
 		set(value) { prefs.edit().putBoolean(KEY_TILT_INVERT, value).apply() }
 
 	/**
+	 * De onde sai o angulo que esterca. Rotacao, o padrao, e a guinada em
+	 * volta da vertical. Inclinacao e a rolagem de lado, o comportamento anterior.
+	 */
+	var steerAxis: Int
+		get() = prefs.getInt(KEY_STEER_AXIS, STEER_AXIS_DEFAULT).coerceIn(0, STEER_AXIS_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_STEER_AXIS, value.coerceIn(0, STEER_AXIS_NAMES.size - 1)).apply() }
+
+	val steerByRotation: Boolean
+		get() = steerAxis == STEER_AXIS_ROTATION
+
+	/**
 	 * Ganho do analogico esquerdo fisico, em porcentagem. 100 deixa o eixo
 	 * como chegou. Nao mexe na inclinacao: ela substitui o X por conta propria.
 	 */
@@ -649,6 +660,7 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_TILT_RANGE = "tilt-range"
 		private const val KEY_TILT_SMOOTH = "tilt-smoothing"
 		private const val KEY_TILT_INVERT = "tilt-invert"
+		private const val KEY_STEER_AXIS = "steer-axis"
 		// Chave nova de proposito. A 103 gravava "gentle" no indice 1, e esse
 		// indice tem de continuar sendo gentle nas curvas antigas. Quem
 		// atualiza cai na manopla, o padrao novo, em vez de herdar a reta
@@ -802,8 +814,9 @@ class StreamQualityPrefs(context: Context)
 		 * e o teto do olhar macio fica em 62% do analogico: um olhar pequeno
 		 * ja passa da zona morta do jogo, e um olhar grande nao trava o giro.
 		 * A rolagem padrao da manopla enche o eixo por volta de 45 graus,
-		 * quase em reta. As outras curvas, no mesmo degrau de faixa, enchem
-		 * por volta de 32 graus.
+		 * quase em reta. As outras curvas de inclinacao, no mesmo degrau,
+		 * enchem por volta de 32 graus. A rotacao do pulso enche em 32 graus
+		 * no degrau medio: torcer o pulso tem menos curso que inclinar.
 		 */
 		const val HEAD_SENS_DEFAULT = 1
 		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
@@ -841,6 +854,12 @@ class StreamQualityPrefs(context: Context)
 		const val TILT_RANGE_DEFAULT = 1
 		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
 		val TILT_RANGE_DEG = floatArrayOf(20f, 32f, 40f, 50f)
+		/** Curso cheio da rotacao, nos mesmos quatro degraus. O medio e 32 graus. */
+		val ROT_RANGE_DEG = floatArrayOf(20f, 32f, 45f, 60f)
+		const val STEER_AXIS_ROTATION = 0
+		const val STEER_AXIS_TILT = 1
+		const val STEER_AXIS_DEFAULT = STEER_AXIS_ROTATION
+		val STEER_AXIS_NAMES = listOf("rotation", "tilt")
 		const val TILT_CURVE_HANDLEBAR = 0
 		const val TILT_CURVE_DEFAULT = TILT_CURVE_HANDLEBAR
 		val TILT_CURVE_NAMES = listOf("handlebar", "linear", "gentle", "very gentle")

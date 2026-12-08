@@ -290,11 +290,22 @@ class LauncherActivity: Activity()
 			prefs.headInvertY = !prefs.headInvertY
 			Log.i(TAG, "Invert look: ${prefs.headInvertY}")
 		})
-		coluna.addView(linha("Tilt steering",
+		coluna.addView(linha("Steering",
 				{ liga(prefs.tiltSteering) }, { tiltSteeringHint() },
 				degraus = { 2 to (if(prefs.tiltSteering) 1 else 0) }) {
 			prefs.tiltSteering = !prefs.tiltSteering
-			Log.i(TAG, "Tilt steering: ${prefs.tiltSteering}")
+			Log.i(TAG, "Steering: ${prefs.tiltSteering}")
+		})
+		coluna.addView(linha("Steer with",
+				{ nome(StreamQualityPrefs.STEER_AXIS_NAMES[prefs.steerAxis]) }, { steerAxisHint() },
+				degraus = { StreamQualityPrefs.STEER_AXIS_NAMES.size to prefs.steerAxis },
+				anterior = {
+					val n = StreamQualityPrefs.STEER_AXIS_NAMES.size
+					prefs.steerAxis = (prefs.steerAxis + n - 1) % n
+				}) {
+			val n = StreamQualityPrefs.STEER_AXIS_NAMES.size
+			prefs.steerAxis = (prefs.steerAxis + 1) % n
+			Log.i(TAG, "Steer with: ${StreamQualityPrefs.STEER_AXIS_NAMES[prefs.steerAxis]}")
 		})
 		coluna.addView(linha("Tilt sensitivity",
 				{ nome(StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]) }, { tiltSensitivityHint() },
@@ -321,12 +332,12 @@ class LauncherActivity: Activity()
 			prefs.tiltDeadzone = (prefs.tiltDeadzone + 1) % 5
 			Log.i(TAG, "Tilt deadzone: ${StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]}")
 		})
-		coluna.addView(linha("Full-tilt angle",
+		coluna.addView(linha("Full-lock angle",
 				{ nome(StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]) }, { tiltRangeHint() },
 				degraus = { StreamQualityPrefs.TILT_RANGE_NAMES.size to prefs.tiltRange },
 				anterior = { prefs.tiltRange = (prefs.tiltRange + 3) % 4 }) {
 			prefs.tiltRange = (prefs.tiltRange + 1) % 4
-			Log.i(TAG, "Full-tilt angle: ${StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]}")
+			Log.i(TAG, "Full-lock angle: ${StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]}")
 		})
 		coluna.addView(linha("Tilt smoothing",
 				{ nome(StreamQualityPrefs.TILT_SMOOTH_NAMES[prefs.tiltSmoothing]) }, { tiltSmoothingHint() },
@@ -1202,45 +1213,53 @@ class LauncherActivity: Activity()
 		"Looking up pushes the camera down. For a game that already inverts the right stick."
 
 	private fun tiltSteeringHint() =
-		"Rolling the controller left and right steers, in place of the left stick's horizontal "
-				.plus("axis. Up and down stay on the stick. Push the stick sideways, past a short ")
-				.plus("travel, and the stick takes over until you let it back. Off until you turn it ")
-				.plus("on. The pose you are holding when it turns on is straight ahead. Immersive only.")
+		"The controller steers in place of the left stick's horizontal axis. Rotation, the default, "
+				.plus("is a twist around vertical. Tilt is a lean to the side. Up and down stay on the ")
+				.plus("stick. Push the stick sideways, past a short travel, and the stick takes over until ")
+				.plus("you let it back. Off until you turn it on. The pose you are holding when it turns ")
+				.plus("on is straight ahead. Immersive only.")
+
+	private fun steerAxisHint() =
+		"Rotation, the default, twists the controller around vertical, like turning the bars of a "
+				.plus("bike. The angle comes from the gyroscope, and Cross on the motion page sets the ")
+				.plus("pose you are holding as straight ahead. Tilt leans the controller left and right, ")
+				.plus("the older way. Options cycles this on the motion page.")
 
 	private fun tiltSensitivityHint() =
-		"How far a lean goes before the steer is full. Medium, the default, fills the stick "
-				.plus("at the full-tilt angle. Sharp fills it sooner. Gentle asks for a deeper lean.")
+		"How far the controller moves before the steer is full. Medium, the default, fills the stick "
+				.plus("at the full-lock angle. Sharp fills it sooner. Gentle asks for a deeper move.")
 
 	private fun tiltCurveHint() =
-		"The shape from straight to full lock. Handlebar, the default, rises almost with the roll, "
-				.plus("and full lock is a deep lean, so the controller feels like the bar of a bike. ")
-				.plus("A held angle stays steady, and a quick throw takes a moment to reach the stop. ")
-				.plus("Linear rises evenly. Gentle stays light through the first degrees and firms up ")
-				.plus("near the end. Very gentle stays light for longer. Triangle cycles this in the motion page.")
+		"The shape from straight to full lock. Handlebar, the default, rises almost with the angle, "
+				.plus("like the controller is the bar of a bike. A held angle stays steady, and a quick ")
+				.plus("throw takes a moment to reach the stop. Linear rises evenly. Gentle stays light ")
+				.plus("through the first degrees and firms up near the end. Very gentle stays light for ")
+				.plus("longer. Triangle cycles this in the motion page.")
 
 	private fun tiltDeadzoneHint() =
-		"Roll that still counts as straight. The edge fades in, so the steer starts gradually. "
+		"Angle that still counts as straight. The edge fades in, so the steer starts gradually. "
 				.plus("Normal is under a degree. On Handlebar, Normal is about one degree.")
 
 	private fun tiltRangeHint() =
-		"How far you roll the controller for a full steer, at medium sensitivity. "
-				.plus("Medium, the default, is about 32 degrees. Handlebar uses that same step as about 45 degrees.")
+		"How far a full steer is, at medium sensitivity. Medium, the default, is about 32 degrees "
+				.plus("of rotation. A lean on Handlebar uses that same step as about 45 degrees. ")
+				.plus("Short is less and Wide is more.")
 
 	private fun leftStickHint() =
 		"Scales the physical left thumbstick, both axes, from 25% to 150%. 100%, the default, "
-				.plus("is unchanged. It does not add a deadzone. Tilt steering still replaces the "
+				.plus("is unchanged. It does not add a deadzone. Steering still replaces the "
 						+ "horizontal axis until you push the stick past a short travel; that push "
 						+ "is measured before this scale, and the stick you then send is scaled. "
 						+ "Up and down are always scaled. In the motion page, the right stick moves this.")
 
 	private fun tiltSmoothingHint() =
-		"How quickly the steer follows the roll. Light is the default. On Linear, Gentle and "
+		"How quickly the steer follows the controller. Light is the default. On Linear, Gentle and "
 				.plus("Very gentle, Light stays quick and Off follows the sensor directly. Handlebar ")
 				.plus("keeps its own weight on every step: Light is a calm follow, and Heavy is slower. ")
 				.plus("A snap on Handlebar still takes a moment to reach full lock.")
 
 	private fun tiltInvertHint() =
-		"Roll the other way. Use it if the car turns opposite to the controller."
+		"Steer the other way. Use it if the car turns opposite to the controller."
 
 	private fun microfoneHint() =
 		if(prefs.microphone)
