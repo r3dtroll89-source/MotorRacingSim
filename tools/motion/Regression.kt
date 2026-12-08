@@ -215,6 +215,105 @@ fun main() {
     check(!m.aplicar(eixos, 1f, 1f, true, 1f, true, false, m.DESLIGADO))
     check(eixos[0].toInt() == 0 && eixos[2].toInt() == 0 && eixos[3].toInt() == 0 && eixos[1].toInt() == 400)
     println("PASS: both modes off leaves the physical sticks alone")
+
+    check(abs(m.cheioManoplaRad(32f, 32f) - m.radianos(45f)) < 1e-4f)
+    check(abs(m.zonaManoplaRad(0.8f, 0.8f) - m.radianos(1f)) < 1e-5f)
+    check(m.zonaManoplaRad(0f, 0.8f) == 0f)
+    check(abs(m.corteManopla(1) - 2f) < 1e-4f)
+    check(m.corteManopla(0) > m.corteManopla(1))
+    check(m.corteManopla(3) < m.corteManopla(1))
+    val cheioM = m.radianos(45f)
+    val zonaM = m.radianos(1f)
+    fun barra(graus: Float) = abs(m.respostaInclinacao(m.radianos(graus), cheioM, zonaM, 1f, 1.2f))
+    val em2 = barra(2f)
+    val em5 = barra(5f)
+    val em10 = barra(10f)
+    val em20 = barra(20f)
+    val em30 = barra(30f)
+    val em45 = barra(45f)
+    check(em2 in 0.012f..0.030f) { em2 }
+    check(em5 in 0.05f..0.09f) { em5 }
+    check(em10 in 0.13f..0.19f) { em10 }
+    check(em20 in 0.32f..0.43f) { em20 }
+    check(em30 in 0.55f..0.70f) { em30 }
+    check(em45 > 0.98f) { em45 }
+    check(em30 < 0.75f) { em30 }
+    check(em20 < em30 && em30 < em45)
+    var anteriorM = 0f
+    var saltoM = 0f
+    var grauM = 0f
+    while(grauM <= 45f)
+    {
+        val agoraM = barra(grauM)
+        check(agoraM + 1e-5f >= anteriorM) { "$grauM $anteriorM -> $agoraM" }
+        saltoM = maxOf(saltoM, agoraM - anteriorM)
+        anteriorM = agoraM
+        grauM += 0.5f
+    }
+    check(saltoM < 0.04f) { saltoM }
+    println("PASS: handlebar rises almost with the lean and is still short of full at 30 degrees")
+    println("TABLE " + listOf(2f, 5f, 10f, 20f, 30f, 45f).joinToString(" ") {
+        "${it.toInt()}deg=${"%.1f".format(barra(it) * 100f)}%"
+    })
+
+    val manopla = MapeamentoDeMovimento.Ajuste(
+            false, 1f, 0f, 1f, 1f, false, true, 1f, zonaM, cheioM, false,
+            1.15f, 0.62f, 1800f, 70f, 0f, 0.22f, 1.2f,
+            true, 2f, 0.5f, 1f, 1000f / 280f, m.radianos(0.6f), 0.08f)
+    val est = MapeamentoDeMovimento.InclinacaoEstado()
+    var relogio = 5_000_000_000L
+    est.atualizar(0f, relogio, manopla)
+    var msCheio = -1
+    var aos240 = 0f
+    var quadro = 0
+    while(quadro < 120)
+    {
+        relogio += 4_000_000L
+        quadro += 1
+        val f = abs(est.atualizar(cheioM, relogio, manopla))
+        if(quadro == 60)
+            aos240 = f
+        if(msCheio < 0 && f > 0.98f)
+            msCheio = quadro * 4
+    }
+    check(aos240 < 0.92f) { aos240 }
+    check(msCheio in 260..320) { msCheio }
+    println("PASS: a snap to full lock is still short at 240 ms and arrives around $msCheio ms")
+
+    val miudo = MapeamentoDeMovimento.InclinacaoEstado()
+    relogio = 6_000_000_000L
+    miudo.atualizar(0f, relogio, manopla)
+    repeat(40) {
+        relogio += 4_000_000L
+        miudo.atualizar(m.radianos(5f), relogio, manopla)
+    }
+    check(abs(miudo.fracao()) > 0.04f) { miudo.fracao() }
+    println("PASS: a small lean is not held back for the full-lock time")
+
+    val firme = MapeamentoDeMovimento.InclinacaoEstado()
+    relogio = 7_000_000_000L
+    firme.atualizar(0f, relogio, manopla)
+    val quinze = m.radianos(15f)
+    repeat(120) {
+        relogio += 4_000_000L
+        firme.atualizar(quinze, relogio, manopla)
+    }
+    val parado = firme.fracao()
+    var tremor = 0f
+    var sinalT = 1f
+    repeat(50) {
+        relogio += 4_000_000L
+        val f = firme.atualizar(m.radianos(15f + 0.4f * sinalT), relogio, manopla)
+        sinalT = -sinalT
+        tremor = maxOf(tremor, abs(f - parado))
+    }
+    check(tremor < 0.01f) { tremor }
+    repeat(100) {
+        relogio += 4_000_000L
+        firme.atualizar(m.radianos(20f), relogio, manopla)
+    }
+    check(firme.fracao() > parado + 0.05f) { "${firme.fracao()} vs $parado" }
+    println("PASS: tremor inside the play does not move a held lean, and a real lean does")
 }
 
 @Suppress("unused")

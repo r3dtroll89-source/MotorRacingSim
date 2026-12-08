@@ -4,6 +4,7 @@ package io.github.gblandro.p5m
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -34,6 +35,54 @@ object MapeamentoDeMovimento
 	/** Solta o analogico de volta para a inclinacao. Mais baixo que o limiar,
 	 * para nao ficar piscando na fronteira. */
 	const val SOLTAR_FISICO = 5243
+
+	/**
+	 * Manopla: o controle e o guidao. A reta sobe quase junto com a rolagem,
+	 * o curso cheio pede uma inclinacao funda, e o analogico tem peso.
+	 * A folga come o tremor em volta de um angulo parado. O One Euro deixa
+	 * o movimento lento liso e abre quando o golpe e grande, para nao
+	 * atrasar por cima da rampa. A rampa e o que impede o estalo: o curso
+	 * cheio leva pelo menos [MANOPLA_RAMPA_MS].
+	 */
+	const val MANOPLA_EXPO = 1.2f
+	const val MANOPLA_CHEIO_GRAUS = 45f
+	const val MANOPLA_ZONA_GRAUS = 1f
+	/** Para cada lado. Um tremor menor que isto, com o angulo seguro, nao mexe. */
+	const val MANOPLA_FOLGA_GRAUS = 0.6f
+	/** Corte em repouso, em Hz. 2 Hz da cerca de 80 ms. */
+	const val MANOPLA_CORTE_HZ = 2.0f
+	/** Hz a mais por cada curso por segundo de velocidade. */
+	const val MANOPLA_BETA = 0.5f
+	const val MANOPLA_CORTE_DER_HZ = 1.0f
+	/**
+	 * O quanto ainda falta de curso vira velocidade (curso dividido por isto,
+	 * em segundos). Sem isso o corte fecha no meio do golpe e o fim rasteja
+	 * depois que a rampa ja teria chegado.
+	 */
+	const val MANOPLA_TAU_ERRO = 0.08f
+	const val MANOPLA_RAMPA_MS = 280f
+	const val MANOPLA_RAMPA_POR_SEGUNDO = 1000f / MANOPLA_RAMPA_MS
+	/**
+	 * O degrau de suavizacao do lancador, na manopla, so muda o corte.
+	 * 1 e o peso desenhado (o degrau "light"). A rampa e a folga ficam.
+	 */
+	val MANOPLA_ESCALA_SUAVE = floatArrayOf(0.45f, 1f, 1.35f, 1.8f)
+
+	/** Angulo cheio da manopla. A faixa padrao do lancador vira [MANOPLA_CHEIO_GRAUS]. */
+	fun cheioManoplaRad(faixaGraus: Float, faixaPadraoGraus: Float): Float =
+		radianos(MANOPLA_CHEIO_GRAUS * (faixaGraus / faixaPadraoGraus))
+
+	/** Zona morta da manopla. A zona padrao do lancador vira [MANOPLA_ZONA_GRAUS]. */
+	fun zonaManoplaRad(mortaGraus: Float, mortaPadraoGraus: Float): Float =
+		if(mortaGraus <= 0f || mortaPadraoGraus <= 0f) 0f
+		else radianos(MANOPLA_ZONA_GRAUS * (mortaGraus / mortaPadraoGraus))
+
+	/** Corte minimo do One Euro da manopla, em Hz, para o degrau de suavizacao. */
+	fun corteManopla(indiceSuave: Int): Float
+	{
+		val i = indiceSuave.coerceIn(0, MANOPLA_ESCALA_SUAVE.size - 1)
+		return MANOPLA_CORTE_HZ / MANOPLA_ESCALA_SUAVE[i]
+	}
 
 	class Ajuste(
 		val cabeca: Boolean,
@@ -67,7 +116,22 @@ object MapeamentoDeMovimento
 		 * Expoente da inclinacao. 1 e uma reta. Maior achata os primeiros
 		 * graus e deixa a reta mais ingreme perto do angulo cheio.
 		 */
-		val expoIncl: Float = 1.9f)
+		val expoIncl: Float = 1.9f,
+		/**
+		 * Manopla. O [InclinacaoEstado] filtra o curso: folga, One Euro e
+		 * rampa. As outras curvas ignoram os campos abaixo.
+		 */
+		val manopla: Boolean = false,
+		/** Corte minimo do One Euro, em Hz. 0 entrega o curso sem esse filtro. */
+		val corteMinHz: Float = 0f,
+		val betaEuro: Float = 0f,
+		val corteDerHz: Float = 1f,
+		/** Curso maximo por segundo. 0 nao limita. O cheio leva 1/isto segundos. */
+		val rampaInclPorSegundo: Float = 0f,
+		/** Folga da manopla, em radianos, para cada lado de um angulo parado. */
+		val folgaRad: Float = 0f,
+		/** Segundos. O erro de curso que ainda falta entra na velocidade do One Euro. */
+		val tauErroSeg: Float = MANOPLA_TAU_ERRO)
 	{
 		val ativo: Boolean get() = cabeca || inclinacao
 	}
@@ -187,6 +251,21 @@ object MapeamentoDeMovimento
 
 	fun suavizar(anterior: Float, alvo: Float, alfa: Float) =
 		anterior + (alvo - anterior) * alfa
+
+	/** Passo de um passa-baixa cujo corte esta em Hz. 0 Hz entrega na hora. */
+	fun alfaHz(dtSegundos: Float, hz: Float): Float
+	{
+		if(hz <= 0f || dtSegundos <= 0f)
+			return 1f
+		val tau = 1f / (6.2831855f * hz)
+		val a = 1f - exp(-dtSegundos / tau)
+		return when
+		{
+			a < 0f -> 0f
+			a > 1f -> 1f
+			else -> a
+		}
+	}
 
 	/**
 	 * Angulo para um eixo de [EIXO_MAX]. A zona morta e em radianos, antes da
@@ -445,6 +524,124 @@ object MapeamentoDeMovimento
 	}
 
 	/**
+	 * Peso da manopla. A folga segura um angulo parado, o One Euro alisa o
+	 * que anda devagar, e a rampa limita o quao rapido o curso pode encher.
+	 * Nada aqui aloca. As outras curvas nao usam este estado.
+	 */
+	class InclinacaoEstado
+	{
+		private var viuTempo = false
+		private var ultimoNs = 0L
+		private var aceito = 0f
+		private var soma = 0f
+		private var amostras = 0
+		private var parado = 0f
+		private var xEuro = 0f
+		private var xPrev = 0f
+		private var dxHat = 0f
+		private var curso = 0f
+
+		fun fracao(): Float = curso
+		/** Angulo que a curva esta usando, em radianos. O tremor menor que a folga nao entra. */
+		fun anguloAceito(): Float = aceito
+
+		fun reiniciar()
+		{
+			viuTempo = false
+			ultimoNs = 0L
+			aceito = 0f
+			soma = 0f
+			amostras = 0
+			parado = 0f
+			xEuro = 0f
+			xPrev = 0f
+			dxHat = 0f
+			curso = 0f
+		}
+
+		/** Amostra invalida: segura o curso e o relogio, para o proximo dt nao dar um pulo. */
+		fun segurar(agoraNs: Long)
+		{
+			if(viuTempo)
+				ultimoNs = agoraNs
+		}
+
+		/**
+		 * Fração de curso, de -1 a 1, para esta rolagem ja com o sinal do inverter.
+		 * A primeira chamada so arma o relogio: o curso nasce em zero e a rampa
+		 * e que o leva ate a inclinacao.
+		 */
+		fun atualizar(anguloAlvo: Float, agoraNs: Long, a: Ajuste): Float
+		{
+			val dt = if(!viuTempo) 0f
+				else (agoraNs - ultimoNs).coerceIn(0L, 80_000_000L) / 1_000_000_000f
+			viuTempo = true
+			ultimoNs = agoraNs
+			aceitar(anguloAlvo, dt, a.folgaRad)
+			val cru = respostaInclinacao(aceito, a.anguloCheioRad, a.zonaInclRad, a.sensIncl, a.expoIncl)
+			val suave = if(a.corteMinHz > 0f && dt > 0f) euro(cru, dt, a)
+				else
+				{
+					if(dt <= 0f)
+						xPrev = cru
+					cru
+				}
+			if(dt > 0f && a.rampaInclPorSegundo > 0f)
+			{
+				val passo = a.rampaInclPorSegundo * dt
+				curso += (suave - curso).coerceIn(-passo, passo)
+			}
+			else if(dt > 0f)
+				curso = suave
+			return curso
+		}
+
+		private fun aceitar(anguloAlvo: Float, dt: Float, folga: Float)
+		{
+			if(folga <= 0f)
+			{
+				aceito = anguloAlvo
+				return
+			}
+			if(abs(anguloAlvo - aceito) > folga)
+			{
+				aceito = anguloAlvo
+				soma = 0f
+				amostras = 0
+				parado = 0f
+				return
+			}
+			if(dt <= 0f)
+				return
+			soma += anguloAlvo
+			amostras += 1
+			parado += dt
+			// Um angulo que ficou quieto passa a ser o centro da folga, dos
+			// dois lados. Sem isto a folga fica encostada numa borda e o
+			// tremor daquele lado ainda mexe.
+			if(parado >= 0.05f && amostras >= 3)
+			{
+				aceito = soma / amostras
+				soma = 0f
+				amostras = 0
+				parado = 0f
+			}
+		}
+
+		private fun euro(cru: Float, dt: Float, a: Ajuste): Float
+		{
+			val dx = (cru - xPrev) / dt
+			xPrev = cru
+			dxHat += (dx - dxHat) * alfaHz(dt, a.corteDerHz)
+			val falta = abs(cru - xEuro) / a.tauErroSeg.coerceAtLeast(0.02f)
+			val vel = max(abs(dxHat), falta)
+			val corte = a.corteMinHz + a.betaEuro * vel
+			xEuro += (cru - xEuro) * alfaHz(dt, corte)
+			return xEuro
+		}
+	}
+
+	/**
 	 * Aplica os dois modos em [eixos], que entra com o analogico fisico (ja
 	 * calibrado) e sai com o que vai ao console.
 	 *
@@ -454,7 +651,8 @@ object MapeamentoDeMovimento
 	@Suppress("UNUSED_PARAMETER")
 	fun aplicar(eixos: ShortArray, yaw: Float, pitch: Float, olharValido: Boolean,
 			rolagem: Float, rolagemValida: Boolean, fisicoNoX: Boolean, a: Ajuste,
-			ganhoEsquerdo: Float = 1f): Boolean
+			ganhoEsquerdo: Float = 1f, estadoIncl: InclinacaoEstado? = null,
+			agoraNs: Long = 0L): Boolean
 	{
 		val cruX = eixos[0]
 		val cruY = eixos[1]
@@ -463,8 +661,11 @@ object MapeamentoDeMovimento
 		if(a.inclinacao && rolagemValida)
 		{
 			val ang = if(a.inverterIncl) -rolagem else rolagem
-			val virtual = fracaoParaEixo(respostaInclinacao(ang, a.anguloCheioRad,
-					a.zonaInclRad, a.sensIncl, a.expoIncl))
+			val fracao = if(a.manopla && estadoIncl != null)
+				estadoIncl.atualizar(ang, agoraNs, a)
+			else
+				respostaInclinacao(ang, a.anguloCheioRad, a.zonaInclRad, a.sensIncl, a.expoIncl)
+			val virtual = fracaoParaEixo(fracao)
 			// O limiar olha o curso cru. O ganho do analogico nao pode fazer
 			// um toque leve roubar o volante, nem um ganho baixo impedir a mao.
 			val absF = abs(cruX.toInt())
@@ -480,6 +681,8 @@ object MapeamentoDeMovimento
 			else if(tiltParado && absF > 1200)
 				segurou = true
 		}
+		else if(a.inclinacao && a.manopla && estadoIncl != null)
+			estadoIncl.segurar(agoraNs)
 		if(!tiltNoX)
 			eixos[0] = escalarEixo(cruX, ganhoEsquerdo)
 		eixos[1] = escalarEixo(cruY, ganhoEsquerdo)

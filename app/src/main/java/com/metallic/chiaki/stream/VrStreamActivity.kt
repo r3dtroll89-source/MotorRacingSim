@@ -1350,7 +1350,7 @@ class VrStreamActivity: ComponentActivity()
 		val rollOk = a.inclinacao && mov != null && mov.rolagemValida
 		val roll = if(rollOk && mov != null) mov.rolagemPublicada else 0f
 		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, false,
-				roll, rollOk, fisicoNoX, a, ganhoStick)
+				roll, rollOk, fisicoNoX, a, ganhoStick, inclinacaoEstado, System.nanoTime())
 		if(a.cabeca)
 		{
 			val agora = System.nanoTime()
@@ -1384,10 +1384,25 @@ class VrStreamActivity: ComponentActivity()
 	}
 
 	private val olharEstado = MapeamentoDeMovimento.OlharEstado()
+	private val inclinacaoEstado = MapeamentoDeMovimento.InclinacaoEstado()
+	private var manoplaAplicada = false
 
 	private fun lerAjuste(): MapeamentoDeMovimento.Ajuste
 	{
 		val feel = qualityPrefs.headFeel
+		val manopla = qualityPrefs.tiltCurve == StreamQualityPrefs.TILT_CURVE_HANDLEBAR
+		val faixa = StreamQualityPrefs.TILT_RANGE_DEG[qualityPrefs.tiltRange]
+		val morta = StreamQualityPrefs.TILT_DEAD_DEG[qualityPrefs.tiltDeadzone]
+		val zona = if(manopla)
+			MapeamentoDeMovimento.zonaManoplaRad(morta,
+					StreamQualityPrefs.TILT_DEAD_DEG[StreamQualityPrefs.TILT_DEAD_DEFAULT])
+		else
+			MapeamentoDeMovimento.radianos(morta)
+		val cheio = if(manopla)
+			MapeamentoDeMovimento.cheioManoplaRad(faixa,
+					StreamQualityPrefs.TILT_RANGE_DEG[StreamQualityPrefs.TILT_RANGE_DEFAULT])
+		else
+			MapeamentoDeMovimento.radianos(faixa)
 		return MapeamentoDeMovimento.Ajuste(
 			qualityPrefs.headCamera,
 			StreamQualityPrefs.HEAD_SENS_GAIN[qualityPrefs.headSensitivity],
@@ -1397,8 +1412,8 @@ class VrStreamActivity: ComponentActivity()
 			qualityPrefs.headInvertY,
 			qualityPrefs.tiltSteering,
 			StreamQualityPrefs.TILT_SENS_GAIN[qualityPrefs.tiltSensitivity],
-			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_DEAD_DEG[qualityPrefs.tiltDeadzone]),
-			MapeamentoDeMovimento.radianos(StreamQualityPrefs.TILT_RANGE_DEG[qualityPrefs.tiltRange]),
+			zona,
+			cheio,
 			qualityPrefs.tiltInvert,
 			StreamQualityPrefs.HEAD_FEEL_EXPO[feel],
 			StreamQualityPrefs.HEAD_FEEL_CAP[feel],
@@ -1406,16 +1421,31 @@ class VrStreamActivity: ComponentActivity()
 			StreamQualityPrefs.HEAD_FEEL_SMOOTH_MS[feel],
 			StreamQualityPrefs.HEAD_FEEL_SLEW[feel],
 			StreamQualityPrefs.HEAD_FEEL_FLOOR[feel],
-			StreamQualityPrefs.TILT_CURVE_EXPO[qualityPrefs.tiltCurve])
+			StreamQualityPrefs.TILT_CURVE_EXPO[qualityPrefs.tiltCurve],
+			manopla,
+			if(manopla) MapeamentoDeMovimento.corteManopla(qualityPrefs.tiltSmoothing) else 0f,
+			if(manopla) MapeamentoDeMovimento.MANOPLA_BETA else 0f,
+			if(manopla) MapeamentoDeMovimento.MANOPLA_CORTE_DER_HZ else 0f,
+			if(manopla) MapeamentoDeMovimento.MANOPLA_RAMPA_POR_SEGUNDO else 0f,
+			if(manopla) MapeamentoDeMovimento.radianos(MapeamentoDeMovimento.MANOPLA_FOLGA_GRAUS) else 0f,
+			MapeamentoDeMovimento.MANOPLA_TAU_ERRO)
 	}
 
 	private fun sincronizarMovimento()
 	{
 		val a = lerAjuste()
+		if(a.manopla != manoplaAplicada)
+		{
+			inclinacaoEstado.reiniciar()
+			manoplaAplicada = a.manopla
+		}
 		ajusteMovimento = a
 		ganhoStick = qualityPrefs.leftStickGain
-		movimento?.definirInclinacao(a.inclinacao,
-				StreamQualityPrefs.TILT_SMOOTH_MS[qualityPrefs.tiltSmoothing])
+		// Na manopla o peso mora no InclinacaoEstado. O passa-baixa curto do
+		// sensor, deixado aqui, passaria o tremor antes da folga ver o angulo.
+		val tau = if(a.manopla) 0f
+			else StreamQualityPrefs.TILT_SMOOTH_MS[qualityPrefs.tiltSmoothing]
+		movimento?.definirInclinacao(a.inclinacao, tau)
 		handler.removeCallbacks(pulsoMovimento)
 		if(a.ativo && !encerrando)
 			handler.post(pulsoMovimento)
@@ -1475,7 +1505,10 @@ class VrStreamActivity: ComponentActivity()
 			{
 				val ligar = !qualityPrefs.tiltSteering
 				if(ligar)
+				{
 					movimento?.recentrarInclinacao()
+					inclinacaoEstado.reiniciar()
+				}
 				qualityPrefs.tiltSteering = ligar
 				trace("Tilt steering: " + if(ligar) "on, neutral is where the controller is now" else "off")
 			}

@@ -487,8 +487,8 @@ class StreamQualityPrefs(context: Context)
 		set(value) { prefs.edit().putInt(KEY_TILT_SENS, value.coerceIn(0, 4)).apply() }
 
 	/**
-	 * Forma da reta entre o reto e o angulo cheio. O padrao e achatado no
-	 * centro: os primeiros graus mexem pouco, e a reta firma perto do fim.
+	 * Forma da reta entre o reto e o angulo cheio. O padrao e a manopla:
+	 * sobe quase junto com a rolagem, e o curso cheio pede uma inclinacao funda.
 	 */
 	var tiltCurve: Int
 		get() = prefs.getInt(KEY_TILT_CURVE, TILT_CURVE_DEFAULT).coerceIn(0, TILT_CURVE_NAMES.size - 1)
@@ -649,7 +649,11 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_TILT_RANGE = "tilt-range"
 		private const val KEY_TILT_SMOOTH = "tilt-smoothing"
 		private const val KEY_TILT_INVERT = "tilt-invert"
-		private const val KEY_TILT_CURVE = "tilt-curve"
+		// Chave nova de proposito. A 103 gravava "gentle" no indice 1, e esse
+		// indice tem de continuar sendo gentle nas curvas antigas. Quem
+		// atualiza cai na manopla, o padrao novo, em vez de herdar a reta
+		// que ficava sensivel demais perto do fim.
+		private const val KEY_TILT_CURVE = "tilt-curve-v2"
 		private const val KEY_LEFT_STICK = "left-stick-percent"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
@@ -797,8 +801,9 @@ class StreamQualityPrefs(context: Context)
 		 * Os ganhos multiplicam antes do corte. O yaw cheio padrao e 40 graus,
 		 * e o teto do olhar macio fica em 62% do analogico: um olhar pequeno
 		 * ja passa da zona morta do jogo, e um olhar grande nao trava o giro.
-		 * A rolagem padrao enche o eixo por volta de 32 graus, numa curva
-		 * achatada no centro: os primeiros graus quase nao estercam.
+		 * A rolagem padrao da manopla enche o eixo por volta de 45 graus,
+		 * quase em reta. As outras curvas, no mesmo degrau de faixa, enchem
+		 * por volta de 32 graus.
 		 */
 		const val HEAD_SENS_DEFAULT = 1
 		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
@@ -836,9 +841,10 @@ class StreamQualityPrefs(context: Context)
 		const val TILT_RANGE_DEFAULT = 1
 		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
 		val TILT_RANGE_DEG = floatArrayOf(20f, 32f, 40f, 50f)
-		const val TILT_CURVE_DEFAULT = 1
-		val TILT_CURVE_NAMES = listOf("linear", "gentle", "very gentle")
-		val TILT_CURVE_EXPO = floatArrayOf(1.0f, 1.9f, 2.5f)
+		const val TILT_CURVE_HANDLEBAR = 0
+		const val TILT_CURVE_DEFAULT = TILT_CURVE_HANDLEBAR
+		val TILT_CURVE_NAMES = listOf("handlebar", "linear", "gentle", "very gentle")
+		val TILT_CURVE_EXPO = floatArrayOf(MapeamentoDeMovimento.MANOPLA_EXPO, 1.0f, 1.9f, 2.5f)
 		const val TILT_SMOOTH_DEFAULT = 1
 		val TILT_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
 		val TILT_SMOOTH_MS = floatArrayOf(0f, 12f, 28f, 70f)

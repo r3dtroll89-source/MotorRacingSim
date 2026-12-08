@@ -306,8 +306,12 @@ class LauncherActivity: Activity()
 		coluna.addView(linha("Tilt curve",
 				{ nome(StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]) }, { tiltCurveHint() },
 				degraus = { StreamQualityPrefs.TILT_CURVE_NAMES.size to prefs.tiltCurve },
-				anterior = { prefs.tiltCurve = (prefs.tiltCurve + 2) % 3 }) {
-			prefs.tiltCurve = (prefs.tiltCurve + 1) % 3
+				anterior = {
+					val n = StreamQualityPrefs.TILT_CURVE_NAMES.size
+					prefs.tiltCurve = (prefs.tiltCurve + n - 1) % n
+				}) {
+			val n = StreamQualityPrefs.TILT_CURVE_NAMES.size
+			prefs.tiltCurve = (prefs.tiltCurve + 1) % n
 			Log.i(TAG, "Tilt curve: ${StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]}")
 		})
 		coluna.addView(linha("Tilt deadzone",
@@ -1208,16 +1212,19 @@ class LauncherActivity: Activity()
 				.plus("at the full-tilt angle. Sharp fills it sooner. Gentle asks for a deeper lean.")
 
 	private fun tiltCurveHint() =
-		"The shape from straight to full lock. Gentle, the default, stays light for the first "
-				.plus("degrees and firms up as you lean further. Linear rises evenly. Very gentle "
-						+ "stays lighter for longer. Triangle cycles this in the motion page.")
+		"The shape from straight to full lock. Handlebar, the default, rises almost with the roll, "
+				.plus("and full lock is a deep lean, so the controller feels like the bar of a bike. ")
+				.plus("A held angle stays steady, and a quick throw takes a moment to reach the stop. ")
+				.plus("Linear rises evenly. Gentle stays light through the first degrees and firms up ")
+				.plus("near the end. Very gentle stays light for longer. Triangle cycles this in the motion page.")
 
 	private fun tiltDeadzoneHint() =
-		"Roll that still counts as straight. The edge is gradual. Normal is under a degree."
+		"Roll that still counts as straight. The edge fades in, so the steer starts gradually. "
+				.plus("Normal is under a degree. On Handlebar, Normal is about one degree.")
 
 	private fun tiltRangeHint() =
 		"How far you roll the controller for a full steer, at medium sensitivity. "
-				.plus("Medium, the default, is about 32 degrees.")
+				.plus("Medium, the default, is about 32 degrees. Handlebar uses that same step as about 45 degrees.")
 
 	private fun leftStickHint() =
 		"Scales the physical left thumbstick, both axes, from 25% to 150%. 100%, the default, "
@@ -1227,8 +1234,10 @@ class LauncherActivity: Activity()
 						+ "Up and down are always scaled. In the motion page, the right stick moves this.")
 
 	private fun tiltSmoothingHint() =
-		"How much the roll is calmed. Light, the default, stays quick. Off is the raw tilt, "
-				.plus("which can buzz. Heavy is slower to follow.")
+		"How quickly the steer follows the roll. Light is the default. On Linear, Gentle and "
+				.plus("Very gentle, Light stays quick and Off follows the sensor directly. Handlebar ")
+				.plus("keeps its own weight on every step: Light is a calm follow, and Heavy is slower. ")
+				.plus("A snap on Handlebar still takes a moment to reach full lock.")
 
 	private fun tiltInvertHint() =
 		"Roll the other way. Use it if the car turns opposite to the controller."
