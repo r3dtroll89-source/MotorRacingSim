@@ -146,34 +146,27 @@ you look away from the middle. Cross recenters the screen. With the motion
 page open, the Head line shows your yaw and pitch and the right-stick percent
 that would be sent.
 
-**Steering** uses the DualSense in place of the left stick's horizontal
-axis. It does not need Motion controls to be on. The default is a twist
-around vertical, like turning motorcycle handlebars: the gyroscope is
-integrated around gravity, full lock is about 32 degrees of wrist rotation,
-and the curve is Handlebar (about one degree of faded deadzone, a nearly
-even rise, a held angle that stays steady, and a moment to reach full lock).
-Options on the motion page, or Steer with in the launcher, switches to Tilt,
-which is a lean to the side. On Handlebar a lean fills the stick at about
-45 degrees. Linear, Gentle and Very gentle are still there. Up and down stay
-on the stick. If the steering is idle, the stick still steers. Push the stick
-sideways, past a short travel, and the stick takes over until you let it
-back. That travel is the physical stick, before Left stick scaling. Turning
-the mode on takes the pose you are holding as straight ahead. Cross does
-that again, and so does a motion reset from the game. While the motion page
-is open it shows the angle and the stick percent.
+**Tilt assist** adds a little to the left stick's sideways axis when you
+lean the controller. The thumbstick stays in charge the whole time, and up
+and down are untouched. It is off until you turn it on. The default adds
+about 28% of the stick at a 25 degree lean, starting from nothing, with a
+soft curve. Share on the motion page turns it on. The pose you are holding
+then, and Cross after that, is straight ahead. The motion page and the
+Controller section of the launcher both draw the curve, and the motion page
+puts a dot on your current lean. A stick curve, off by default, can soften
+the middle of the thumbstick if the game's own steering is twitchy.
 
 **Left stick** scales the physical left thumbstick, both ways, from 25% to
 150% in steps of 5. 100% leaves it alone. It does not add a deadzone. With
-steering on, the controller still owns the horizontal axis until your thumb
-pushes past that short travel; the value the stick then sends is the scaled
-one, and up/down are scaled the whole time. The tilt curve itself is not
-multiplied by this slider.
+tilt assist on, the lean adds to the sideways axis after this scale. Up and
+down are scaled the whole time. The stick curve, when it is not off, softens
+the sideways axis before this scale.
 
 Open Screen settings with the usual chord, then press L3 by itself for the
-motion page: head camera, look sensitivity, look feel, tilt sensitivity, the
-tilt curve (Triangle: Handlebar, Linear, Gentle, Very gentle), how far a full steer is,
-steering on or off, Steer with (Options: Rotation or Tilt), and the left-stick slider
-(right stick, left and right).
+motion page: head camera, look sensitivity, look feel, tilt assist, how strong
+it is, how far a full lean is, the curve softness (Triangle), the deadzone
+(Options), smoothing (R3), the left-stick slider (right stick), and a live
+graph of the curve. Cross recenters.
 L1 and R1 change look feel. L3 again returns to the screen page. Look range,
 look deadzone, invert look, tilt deadzone, smoothing and tilt invert are in
 the launcher under Controller, next to the same switches and the left-stick
