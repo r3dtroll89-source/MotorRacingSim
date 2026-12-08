@@ -1953,7 +1953,8 @@ class VrStreamActivity: ComponentActivity()
 				hatX = x
 				if(x != 0)
 				{
-					qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + (if(x > 0) 1 else 4)) % 5
+					val n = StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size
+					qualityPrefs.assistStrength = (qualityPrefs.assistStrength + (if(x > 0) 1 else n - 1)) % n
 					ultimoAjuste = if(x > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
 					mudou = true
 				}
