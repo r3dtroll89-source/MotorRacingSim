@@ -108,6 +108,8 @@ class VrStreamActivity: ComponentActivity()
 		private const val HUD_HEIGHT = 464
 		/** Quanto tempo a linha do ajuste que acabou de mudar fica realcada. */
 		private const val REALCE_MS = 1500L
+		/** Marca o trilho do analogico esquerdo. Nao e tecla de controle. */
+		private const val TECLA_STICK_ESQ = -71
 
 		// Folga entre o console aceitar a conexao e a primeira imagem existir
 		// de fato dentro da Surface.
@@ -276,6 +278,8 @@ class VrStreamActivity: ComponentActivity()
 	private var paginaMovimento = false
 	private var ajusteMovimento = MapeamentoDeMovimento.DESLIGADO
 	private var fisicoNoX = false
+	/** Ganho do analogico esquerdo fisico. 1 deixa o eixo como chegou. */
+	private var ganhoStick = 1f
 	private val portador = ControllerState()
 	private val eixosMovimento = ShortArray(4)
 	private val olharCabeca = FloatArray(2)
@@ -500,6 +504,8 @@ class VrStreamActivity: ComponentActivity()
 	private var lastStateLogMs = 0L
 	private val wifiLock by lazy { WifiLowLatency(this) }
 	private var hatX = 0
+	private var eixoStickDir = 0
+	private var eixoStickMs = 0L
 	private var hatY = 0
 	private var thumbLDown = false
 	private var thumbRDown = false
@@ -534,6 +540,7 @@ class VrStreamActivity: ComponentActivity()
 
 		screenPrefs = ScreenPrefs(this)
 		qualityPrefs = StreamQualityPrefs(this)
+		ganhoStick = qualityPrefs.leftStickGain
 
 		// O painel 2D vem do app Android do chiaki-ng, que ainda oferece presets
 		// de celular. Descartamos o perfil dele e negociamos o teto do protocolo:
@@ -1258,12 +1265,23 @@ class VrStreamActivity: ComponentActivity()
 		val mapear = ajusteMovimento.ativo && !adjustMode && tecladoPin == null
 		if(!mapear)
 		{
-			destino.setControllerState(state)
-			envLX = state.leftX
-			envLY = state.leftY
-			envRX = state.rightX
-			envRY = state.rightY
-			logControllerState(state)
+			if(ganhoStick != 1f && !adjustMode && tecladoPin == null)
+			{
+				portador.leftX = MapeamentoDeMovimento.escalarEixo(portador.leftX, ganhoStick)
+				portador.leftY = MapeamentoDeMovimento.escalarEixo(portador.leftY, ganhoStick)
+				destino.setControllerState(portador)
+				lembrarEixosEnviados()
+				logControllerState(portador)
+			}
+			else
+			{
+				destino.setControllerState(state)
+				envLX = state.leftX
+				envLY = state.leftY
+				envRX = state.rightX
+				envRY = state.rightY
+				logControllerState(state)
+			}
 			return
 		}
 		aplicarSobreposicao(portador)
@@ -1332,7 +1350,7 @@ class VrStreamActivity: ComponentActivity()
 		val rollOk = a.inclinacao && mov != null && mov.rolagemValida
 		val roll = if(rollOk && mov != null) mov.rolagemPublicada else 0f
 		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, false,
-				roll, rollOk, fisicoNoX, a)
+				roll, rollOk, fisicoNoX, a, ganhoStick)
 		if(a.cabeca)
 		{
 			val agora = System.nanoTime()
@@ -1356,8 +1374,8 @@ class VrStreamActivity: ComponentActivity()
 		val destino = session ?: return
 		if(!ajusteMovimento.ativo)
 			return
-		portador.leftX = fisLX
-		portador.leftY = fisLY
+		portador.leftX = MapeamentoDeMovimento.escalarEixo(fisLX, ganhoStick)
+		portador.leftY = MapeamentoDeMovimento.escalarEixo(fisLY, ganhoStick)
 		portador.rightX = fisRX
 		portador.rightY = fisRY
 		fisicoNoX = false
@@ -1387,13 +1405,15 @@ class VrStreamActivity: ComponentActivity()
 			StreamQualityPrefs.HEAD_FEEL_DRIFT_MS[feel],
 			StreamQualityPrefs.HEAD_FEEL_SMOOTH_MS[feel],
 			StreamQualityPrefs.HEAD_FEEL_SLEW[feel],
-			StreamQualityPrefs.HEAD_FEEL_FLOOR[feel])
+			StreamQualityPrefs.HEAD_FEEL_FLOOR[feel],
+			StreamQualityPrefs.TILT_CURVE_EXPO[qualityPrefs.tiltCurve])
 	}
 
 	private fun sincronizarMovimento()
 	{
 		val a = lerAjuste()
 		ajusteMovimento = a
+		ganhoStick = qualityPrefs.leftStickGain
 		movimento?.definirInclinacao(a.inclinacao,
 				StreamQualityPrefs.TILT_SMOOTH_MS[qualityPrefs.tiltSmoothing])
 		handler.removeCallbacks(pulsoMovimento)
@@ -1469,8 +1489,8 @@ class VrStreamActivity: ComponentActivity()
 				qualityPrefs.tiltRange = (qualityPrefs.tiltRange + 3) % 4
 			KeyEvent.KEYCODE_BUTTON_Y ->
 			{
-				qualityPrefs.headInvertY = !qualityPrefs.headInvertY
-				trace("Invert look: " + if(qualityPrefs.headInvertY) "on" else "off")
+				qualityPrefs.tiltCurve = (qualityPrefs.tiltCurve + 1) % StreamQualityPrefs.TILT_CURVE_NAMES.size
+				trace("Tilt curve: " + StreamQualityPrefs.TILT_CURVE_NAMES[qualityPrefs.tiltCurve])
 			}
 			KeyEvent.KEYCODE_BUTTON_A ->
 			{
@@ -1874,6 +1894,30 @@ class VrStreamActivity: ComponentActivity()
 					mudou = true
 				}
 			}
+			val eixo = event.getAxisValue(MotionEvent.AXIS_Z)
+			val dir = when
+			{
+				eixo > 0.55f -> 1
+				eixo < -0.55f -> -1
+				else -> 0
+			}
+			val agora = SystemClock.uptimeMillis()
+			if(dir == 0)
+				eixoStickDir = 0
+			else if(dir != eixoStickDir || agora - eixoStickMs >= 140L)
+			{
+				eixoStickDir = dir
+				eixoStickMs = agora
+				val antes = qualityPrefs.leftStickPercent
+				qualityPrefs.leftStickPercent = antes + dir * StreamQualityPrefs.LEFT_STICK_STEP
+				if(qualityPrefs.leftStickPercent != antes)
+				{
+					ganhoStick = qualityPrefs.leftStickGain
+					ultimoAjuste = TECLA_STICK_ESQ
+					mudou = true
+					Log.i(TAG, "Left stick: ${qualityPrefs.leftStickPercent}%")
+				}
+			}
 			if(y != hatY)
 			{
 				hatY = y
@@ -2178,8 +2222,7 @@ class VrStreamActivity: ComponentActivity()
 						event.keyCode == KeyEvent.KEYCODE_BUTTON_R2)))
 			return true
 
-		if(paginaMovimento && event.keyCode != KeyEvent.KEYCODE_BUTTON_MODE &&
-				event.keyCode != KeyEvent.KEYCODE_BUTTON_START)
+		if(paginaMovimento && event.keyCode != KeyEvent.KEYCODE_BUTTON_MODE)
 		{
 			if(ajustarMovimento(event.keyCode))
 			{
@@ -2786,15 +2829,16 @@ class VrStreamActivity: ComponentActivity()
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_FEEL_NAMES.size,
 								qualityPrefs.headFeel),
 						r(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Tilt steering",
-						textoInclinacao(),
-						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltSteering),
-						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalHorizontal, "Tilt sensitivity",
 						nomeDegrau(StreamQualityPrefs.TILT_SENS_NAMES[qualityPrefs.tiltSensitivity]),
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_SENS_NAMES.size,
 								qualityPrefs.tiltSensitivity),
 						r(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Triangulo, "Tilt curve",
+						nomeDegrau(StreamQualityPrefs.TILT_CURVE_NAMES[qualityPrefs.tiltCurve]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_CURVE_NAMES.size,
+								qualityPrefs.tiltCurve),
+						r(KeyEvent.KEYCODE_BUTTON_Y)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L2  R2"), "Full tilt",
 						nomeDegrau(StreamQualityPrefs.TILT_RANGE_NAMES[qualityPrefs.tiltRange]),
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_RANGE_NAMES.size,
@@ -2802,20 +2846,28 @@ class VrStreamActivity: ComponentActivity()
 						r(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2))
 			)
 			val ajuste = listOf(
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Triangulo, "Invert look",
-						if(qualityPrefs.headInvertY) "On" else "Off",
-						PainelDeAjuste.Extra.Chave(qualityPrefs.headInvertY),
-						r(KeyEvent.KEYCODE_BUTTON_Y)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Tilt steering",
+						textoInclinacao(),
+						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltSteering),
+						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("R stick"), "Left stick",
+						"${qualityPrefs.leftStickPercent}%",
+						PainelDeAjuste.Extra.Barra(StreamQualityPrefs.fracaoLeftStick(qualityPrefs.leftStickPercent)),
+						r(TECLA_STICK_ESQ)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Cruz, "Recenter", "Screen and wheel",
-						realce = r(KeyEvent.KEYCODE_BUTTON_A)),
+						realce = r(KeyEvent.KEYCODE_BUTTON_A))
+			)
+			val outrosMovimento = listOf(
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L3"), "Screen page", "Back",
-						realce = r(KeyEvent.KEYCODE_BUTTON_THUMBL))
+						realce = r(KeyEvent.KEYCODE_BUTTON_THUMBL)),
+				gatilhos,
+				outros.last()
 			)
 			PainelDeAjuste.desenhar(bitmap, StreamQualityPrefs.CHORD_NAMES[qualityPrefs.tuningChord].uppercase(),
-					mov, ajuste, outros, medidores(),
+					mov, ajuste, outrosMovimento, medidores(),
 					titulo = "Motion controls",
 					secaoEsquerda = "MOTION",
-					secaoDireita = "ADJUST & CONTROLLER")
+					secaoDireita = "TILT & STICK")
 			xr?.setHudBitmap(bitmap)
 			return
 		}

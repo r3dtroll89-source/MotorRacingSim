@@ -16,8 +16,9 @@ import kotlin.math.sqrt
  * eixos (X esquerdo, Y esquerdo, X direito, Y direito) e so troca os que o
  * modo ligado manda trocar.
  *
- * O Y esquerdo nao e tocado. A inclinacao substitui o X esquerdo; o olhar
- * soma no analogico direito, ja limitado.
+ * A inclinacao substitui o X esquerdo. O Y esquerdo so muda de tamanho
+ * quando o ganho do analogico fisico nao e 1. O olhar soma no analogico
+ * direito, ja limitado.
  */
 object MapeamentoDeMovimento
 {
@@ -33,12 +34,6 @@ object MapeamentoDeMovimento
 	/** Solta o analogico de volta para a inclinacao. Mais baixo que o limiar,
 	 * para nao ficar piscando na fronteira. */
 	const val SOLTAR_FISICO = 5243
-
-	/**
-	 * O primeiro grau de inclinacao ja passa da zona morta que o jogo aplica
-	 * no analogico esquerdo. Fração do curso, nao um degrau no angulo.
-	 */
-	const val PISO_INCLINACAO = 0.20f
 
 	class Ajuste(
 		val cabeca: Boolean,
@@ -67,7 +62,12 @@ object MapeamentoDeMovimento
 		 * Um jogo come os primeiros 10 a 25 por cento; sem este piso, um olhar
 		 * manso chega morto.
 		 */
-		val pisoOlhar: Float = 0.22f)
+		val pisoOlhar: Float = 0.22f,
+		/**
+		 * Expoente da inclinacao. 1 e uma reta. Maior achata os primeiros
+		 * graus e deixa a reta mais ingreme perto do angulo cheio.
+		 */
+		val expoIncl: Float = 1.9f)
 	{
 		val ativo: Boolean get() = cabeca || inclinacao
 	}
@@ -289,31 +289,53 @@ object MapeamentoDeMovimento
 	}
 
 	/**
-	 * Fração de curso da inclinacao. Linear por cima de [piso]: o primeiro
-	 * grau que sai da zona ja vira o analogico, e o angulo cheio e que enche.
-	 * [sens] encurta esse angulo. A borda da zona e uma rampa curta, nao um degrau.
+	 * Fração de curso da inclinacao, de -1 a 1, saindo de zero.
+	 *
+	 * A zona morta e uma rampa curta, nao um corte. Depois dela a resposta e
+	 * [x] elevado a [expo]: 1 e uma reta, e acima disso os primeiros graus
+	 * quase nao mexem e a reta fica ingreme so perto do angulo cheio. [sens]
+	 * encurta esse angulo. Nao ha piso: o valor nasce em zero e nao da salto.
 	 */
-	fun respostaInclinacao(angulo: Float, cheio: Float, zona: Float, sens: Float,
-			piso: Float = PISO_INCLINACAO): Float
+	fun respostaInclinacao(angulo: Float, cheio: Float, zona: Float, sens: Float, expo: Float): Float
 	{
 		if(cheio <= 0.0001f)
 			return 0f
 		val mag = abs(angulo)
 		if(mag <= 0.0005f)
 			return 0f
+		val ganho = sens.coerceAtLeast(0.05f)
+		val alcance = (cheio / ganho).coerceAtLeast(0.02f)
+		val inicio = if(zona <= 0.0001f) 0.003f else zona * 0.45f
+		val x = ((mag - inicio) / (alcance - inicio).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
+		val curva = x.toDouble().pow(expo.toDouble().coerceAtLeast(1.0)).toFloat()
 		val borda = if(zona <= 0.0001f)
 			degrauSuave(0.003f, 0.012f, mag)
 		else
-			degrauSuave(zona * 0.4f, zona * 1.15f, mag)
+			degrauSuave(zona * 0.35f, zona * 1.15f, mag)
 		if(borda <= 0f)
 			return 0f
-		val x = ((mag - zona) / (cheio - zona).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
-		val u = (x * sens.coerceAtLeast(0f)).coerceIn(0f, 1f)
-		val chao = piso.coerceIn(0f, 0.45f)
-		var t = (chao + (1f - chao) * u) * borda
+		var t = curva * borda
 		if(t > 1f)
 			t = 1f
 		return if(angulo < 0f) -t else t
+	}
+
+	/**
+	 * Multiplica um eixo pelo ganho do analogico fisico e corta em [EIXO_MAX].
+	 * Ganho 1 devolve o mesmo valor, sem arredondar. Nao cria zona morta.
+	 */
+	fun escalarEixo(valor: Short, ganho: Float): Short
+	{
+		if(ganho == 1f)
+			return valor
+		val s = valor.toFloat() * ganho
+		val v = if(s >= 0f) (s + 0.5f).toInt() else (s - 0.5f).toInt()
+		return when
+		{
+			v > EIXO_MAX -> EIXO_MAX.toShort()
+			v < -EIXO_MAX -> (-EIXO_MAX).toShort()
+			else -> v.toShort()
+		}
 	}
 
 	/**
@@ -431,24 +453,36 @@ object MapeamentoDeMovimento
 	 */
 	@Suppress("UNUSED_PARAMETER")
 	fun aplicar(eixos: ShortArray, yaw: Float, pitch: Float, olharValido: Boolean,
-			rolagem: Float, rolagemValida: Boolean, fisicoNoX: Boolean, a: Ajuste): Boolean
+			rolagem: Float, rolagemValida: Boolean, fisicoNoX: Boolean, a: Ajuste,
+			ganhoEsquerdo: Float = 1f): Boolean
 	{
+		val cruX = eixos[0]
+		val cruY = eixos[1]
 		var segurou = false
+		var tiltNoX = false
 		if(a.inclinacao && rolagemValida)
 		{
 			val ang = if(a.inverterIncl) -rolagem else rolagem
 			val virtual = fracaoParaEixo(respostaInclinacao(ang, a.anguloCheioRad,
-					a.zonaInclRad, a.sensIncl, PISO_INCLINACAO))
-			val absF = abs(eixos[0].toInt())
+					a.zonaInclRad, a.sensIncl, a.expoIncl))
+			// O limiar olha o curso cru. O ganho do analogico nao pode fazer
+			// um toque leve roubar o volante, nem um ganho baixo impedir a mao.
+			val absF = abs(cruX.toInt())
 			// Inclinacao parada nao pode apagar um analogico que a mao esta
 			// usando: se o eixo medido estiver errado, o volante ficaria morto.
 			val tiltParado = abs(virtual.toInt()) < 800
 			segurou = if(fisicoNoX) absF > SOLTAR_FISICO else absF > LIMIAR_FISICO
 			if(!segurou && !(tiltParado && absF > 1200))
+			{
 				eixos[0] = virtual
+				tiltNoX = true
+			}
 			else if(tiltParado && absF > 1200)
 				segurou = true
 		}
+		if(!tiltNoX)
+			eixos[0] = escalarEixo(cruX, ganhoEsquerdo)
+		eixos[1] = escalarEixo(cruY, ganhoEsquerdo)
 		// A cabeca nao entra aqui. Ela tem estado (o reto que acompanha o
 		// olhar, o filtro e a rampa) e vive em [OlharEstado], para um olhar
 		// parado nao deixar a camera girando.

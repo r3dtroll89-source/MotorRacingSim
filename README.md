@@ -147,21 +147,32 @@ page open, the Head line shows your yaw and pitch and the right-stick percent
 that would be sent.
 
 **Tilt steering** uses the DualSense roll in place of the left stick's
-horizontal axis. A small lean already steers, the way a light motorcycle
-does: under a degree of deadzone, then a steady rise, full steer at about 14
-degrees by default. It does not need Motion controls to be on. Up and down
-stay on the stick. If the tilt is idle, the stick still steers. Push the
-stick sideways, past a short travel, and the stick takes over until you let
-it back. Turning the mode on takes the pose you are holding as straight
-ahead. Cross does that again, and so does a motion reset from the game. While
-the motion page is open it shows the roll angle and the stick percent.
+horizontal axis. It does not need Motion controls to be on. The default is a
+flat curve: under a degree of faded deadzone, then a gentle rise that starts
+near zero and firms up as you lean, with full steer at about 32 degrees.
+The first few degrees are only a slight stick movement. Up and down stay on
+the stick. If the tilt is idle, the stick still steers. Push the stick
+sideways, past a short travel, and the stick takes over until you let it
+back. That travel is the physical stick, before Left stick scaling. Turning
+the mode on takes the pose you are holding as straight ahead. Cross does that
+again, and so does a motion reset from the game. While the motion page is
+open it shows the roll angle and the stick percent.
+
+**Left stick** scales the physical left thumbstick, both ways, from 25% to
+150% in steps of 5. 100% leaves it alone. It does not add a deadzone. With
+tilt steering on, the lean still owns the horizontal axis until your thumb
+pushes past that short travel; the value the stick then sends is the scaled
+one, and up/down are scaled the whole time. The tilt curve itself is not
+multiplied by this slider.
 
 Open Screen settings with the usual chord, then press L3 by itself for the
-motion page: the two switches, look sensitivity, look feel, how far a full
-steer is, and invert look. L1 and R1 change look feel. L3 again returns to
-the screen page. Look range, look deadzone,
-tilt deadzone, smoothing and tilt invert are in the launcher under Controller,
-next to the same switches.
+motion page: head camera, look sensitivity, look feel, tilt sensitivity, the
+tilt curve (Triangle: Linear, Gentle, Very gentle), how far a full steer is,
+the tilt switch, and the left-stick slider (right stick, left and right).
+L1 and R1 change look feel. L3 again returns to the screen page. Look range,
+look deadzone, invert look, tilt deadzone, smoothing and tilt invert are in
+the launcher under Controller, next to the same switches and the left-stick
+slider.
 
 To **end the session**, open that panel and hold Circle for a second. Closing
 the app from the system menu works too, but it kills the process without

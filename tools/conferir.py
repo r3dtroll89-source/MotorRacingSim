@@ -143,6 +143,7 @@ def ciclos():
         "tiltSensitivity": ["TILT_SENS_NAMES", "TILT_SENS_GAIN"],
         "tiltDeadzone": ["TILT_DEAD_NAMES", "TILT_DEAD_DEG"],
         "tiltRange": ["TILT_RANGE_NAMES", "TILT_RANGE_DEG"],
+        "tiltCurve": ["TILT_CURVE_NAMES", "TILT_CURVE_EXPO"],
         "tiltSmoothing": ["TILT_SMOOTH_NAMES", "TILT_SMOOTH_MS"],
     }
 
