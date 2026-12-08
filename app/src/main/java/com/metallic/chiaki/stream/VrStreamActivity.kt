@@ -277,7 +277,6 @@ class VrStreamActivity: ComponentActivity()
 	private var l3Solo = false
 	private var paginaMovimento = false
 	private var ajusteMovimento = MapeamentoDeMovimento.DESLIGADO
-	private var fisicoNoX = false
 	/** Ganho do analogico esquerdo fisico. 1 deixa o eixo como chegou. */
 	private var ganhoStick = 1f
 	private val portador = ControllerState()
@@ -1349,8 +1348,8 @@ class VrStreamActivity: ComponentActivity()
 		val mov = movimento
 		val rollOk = a.inclinacao && mov != null && mov.rolagemValida
 		val roll = if(rollOk && mov != null) mov.rolagemPublicada else 0f
-		fisicoNoX = MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, false,
-				roll, rollOk, fisicoNoX, a, ganhoStick, inclinacaoEstado, System.nanoTime())
+		MapeamentoDeMovimento.aplicar(eixosMovimento, yaw, pitch, false,
+				roll, rollOk, a, ganhoStick, assistenciaEstado, System.nanoTime())
 		if(a.cabeca)
 		{
 			val agora = System.nanoTime()
@@ -1378,42 +1377,20 @@ class VrStreamActivity: ComponentActivity()
 		portador.leftY = MapeamentoDeMovimento.escalarEixo(fisLY, ganhoStick)
 		portador.rightX = fisRX
 		portador.rightY = fisRY
-		fisicoNoX = false
 		destino.setControllerState(portador)
 		lembrarEixosEnviados()
 	}
 
 	private val olharEstado = MapeamentoDeMovimento.OlharEstado()
-	private val inclinacaoEstado = MapeamentoDeMovimento.InclinacaoEstado()
-	private var manoplaAplicada = false
-	private var eixoConhecido = false
-	private var rotacaoAplicada = false
+	private val assistenciaEstado = MapeamentoDeMovimento.AssistenciaEstado()
+	private var assistenciaLigada = false
 
 	private fun lerAjuste(): MapeamentoDeMovimento.Ajuste
 	{
 		val feel = qualityPrefs.headFeel
-		val manopla = qualityPrefs.tiltCurve == StreamQualityPrefs.TILT_CURVE_HANDLEBAR
-		val rotacao = qualityPrefs.steerByRotation
-		val faixa = if(rotacao)
-			StreamQualityPrefs.ROT_RANGE_DEG[qualityPrefs.tiltRange]
-		else
-			StreamQualityPrefs.TILT_RANGE_DEG[qualityPrefs.tiltRange]
-		val faixaPadrao = if(rotacao)
-			StreamQualityPrefs.ROT_RANGE_DEG[StreamQualityPrefs.TILT_RANGE_DEFAULT]
-		else
-			StreamQualityPrefs.TILT_RANGE_DEG[StreamQualityPrefs.TILT_RANGE_DEFAULT]
-		val morta = StreamQualityPrefs.TILT_DEAD_DEG[qualityPrefs.tiltDeadzone]
-		val zona = if(manopla)
-			MapeamentoDeMovimento.zonaManoplaRad(morta,
-					StreamQualityPrefs.TILT_DEAD_DEG[StreamQualityPrefs.TILT_DEAD_DEFAULT])
-		else
-			MapeamentoDeMovimento.radianos(morta)
-		// A manopla na inclinacao abre o curso para 45 graus no degrau medio.
-		// Na rotacao o degrau ja e o curso do pulso, e o medio fica em 32.
-		val cheio = if(manopla && !rotacao)
-			MapeamentoDeMovimento.cheioManoplaRad(faixa, faixaPadrao)
-		else
-			MapeamentoDeMovimento.radianos(faixa)
+		val forca = StreamQualityPrefs.ASSIST_STRENGTH[qualityPrefs.assistStrength]
+		val ms = StreamQualityPrefs.ASSIST_SMOOTH_MS[qualityPrefs.assistSmooth]
+		val corte = if(ms <= 0f) 0f else 1000f / (6.2831855f * ms)
 		return MapeamentoDeMovimento.Ajuste(
 			qualityPrefs.headCamera,
 			StreamQualityPrefs.HEAD_SENS_GAIN[qualityPrefs.headSensitivity],
@@ -1421,10 +1398,10 @@ class VrStreamActivity: ComponentActivity()
 			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_RANGE_YAW[qualityPrefs.headRange]),
 			MapeamentoDeMovimento.radianos(StreamQualityPrefs.HEAD_RANGE_PITCH[qualityPrefs.headRange]),
 			qualityPrefs.headInvertY,
-			qualityPrefs.tiltSteering,
-			StreamQualityPrefs.TILT_SENS_GAIN[qualityPrefs.tiltSensitivity],
-			zona,
-			cheio,
+			qualityPrefs.tiltAssist,
+			1f,
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.ASSIST_DEAD_DEG[qualityPrefs.assistDead]),
+			MapeamentoDeMovimento.radianos(StreamQualityPrefs.ASSIST_RANGE_DEG[qualityPrefs.assistRange]),
 			qualityPrefs.tiltInvert,
 			StreamQualityPrefs.HEAD_FEEL_EXPO[feel],
 			StreamQualityPrefs.HEAD_FEEL_CAP[feel],
@@ -1432,42 +1409,29 @@ class VrStreamActivity: ComponentActivity()
 			StreamQualityPrefs.HEAD_FEEL_SMOOTH_MS[feel],
 			StreamQualityPrefs.HEAD_FEEL_SLEW[feel],
 			StreamQualityPrefs.HEAD_FEEL_FLOOR[feel],
-			StreamQualityPrefs.TILT_CURVE_EXPO[qualityPrefs.tiltCurve],
-			manopla,
-			if(manopla) MapeamentoDeMovimento.corteManopla(qualityPrefs.tiltSmoothing) else 0f,
-			if(manopla) MapeamentoDeMovimento.MANOPLA_BETA else 0f,
-			if(manopla) MapeamentoDeMovimento.MANOPLA_CORTE_DER_HZ else 0f,
-			if(manopla) MapeamentoDeMovimento.MANOPLA_RAMPA_POR_SEGUNDO else 0f,
-			if(manopla) MapeamentoDeMovimento.radianos(MapeamentoDeMovimento.MANOPLA_FOLGA_GRAUS) else 0f,
-			MapeamentoDeMovimento.MANOPLA_TAU_ERRO)
+			forca,
+			StreamQualityPrefs.ASSIST_SOFT_EXPO[qualityPrefs.assistSoft],
+			corte,
+			MapeamentoDeMovimento.ASSIST_BETA,
+			MapeamentoDeMovimento.ASSIST_CORTE_DER_HZ,
+			forca / (MapeamentoDeMovimento.ASSIST_RAMPA_MS * 0.001f),
+			MapeamentoDeMovimento.ASSIST_TAU_ERRO,
+			StreamQualityPrefs.STICK_CURVE_EXPO[qualityPrefs.stickCurve])
 	}
 
 	private fun sincronizarMovimento()
 	{
 		val a = lerAjuste()
-		if(a.manopla != manoplaAplicada)
+		if(a.inclinacao != assistenciaLigada)
 		{
-			inclinacaoEstado.reiniciar()
-			manoplaAplicada = a.manopla
+			assistenciaEstado.reiniciar()
+			assistenciaLigada = a.inclinacao
 		}
 		ajusteMovimento = a
 		ganhoStick = qualityPrefs.leftStickGain
-		// Na manopla o peso mora no InclinacaoEstado. O passa-baixa curto do
-		// sensor, deixado aqui, passaria o tremor antes da folga ver o angulo.
-		val tau = if(a.manopla) 0f
-			else StreamQualityPrefs.TILT_SMOOTH_MS[qualityPrefs.tiltSmoothing]
-		val rotacao = qualityPrefs.steerByRotation
-		if(eixoConhecido && rotacao != rotacaoAplicada)
-		{
-			inclinacaoEstado.reiniciar()
-			movimento?.recentrarInclinacao()
-		}
-		rotacaoAplicada = rotacao
-		eixoConhecido = true
-		// O teto e o angulo que enche o analogico. Passar disso na integral
-		// viraria um desvio que so sairia depois de desfazer o giro extra.
-		val teto = if(rotacao) a.anguloCheioRad / a.sensIncl.coerceAtLeast(0.05f) else 0f
-		movimento?.definirInclinacao(a.inclinacao, tau, rotacao, teto)
+		// O filtro da ajuda mora no estado. Um passa-baixa aqui atrasaria o angulo
+		// antes da curva, e o grafico deixaria de bater com o que o jogo recebe.
+		movimento?.definirInclinacao(a.inclinacao, 0f)
 		handler.removeCallbacks(pulsoMovimento)
 		if(a.ativo && !encerrando)
 			handler.post(pulsoMovimento)
@@ -1495,16 +1459,47 @@ class VrStreamActivity: ComponentActivity()
 		return "On · %.0f°".format(Math.toDegrees(olharEstado.desvioYaw().toDouble()))
 	}
 
-	/** Valor da linha do volante: ligado, e o angulo que o painel esta vendo. */
-	private fun textoInclinacao(): String
+	private val amostrasCurva = FloatArray(41)
+
+	/** Curva da ajuda na coluna da direita, com o ponto da inclinacao atual. */
+	private fun desenharGraficoAssistencia(canvas: android.graphics.Canvas, x0: Float, x1: Float)
 	{
-		if(!qualityPrefs.tiltSteering)
+		val faixa = StreamQualityPrefs.ASSIST_RANGE_DEG[qualityPrefs.assistRange]
+		val forca = StreamQualityPrefs.ASSIST_STRENGTH[qualityPrefs.assistStrength]
+		val zona = MapeamentoDeMovimento.radianos(StreamQualityPrefs.ASSIST_DEAD_DEG[qualityPrefs.assistDead])
+		val cheio = MapeamentoDeMovimento.radianos(faixa)
+		val expo = StreamQualityPrefs.ASSIST_SOFT_EXPO[qualityPrefs.assistSoft]
+		val n = amostrasCurva.size
+		for(i in 0 until n)
+		{
+			val graus = -faixa + (2f * faixa) * i / (n - 1)
+			val ang = MapeamentoDeMovimento.radianos(graus)
+			val usado = if(qualityPrefs.tiltInvert) -ang else ang
+			amostrasCurva[i] = MapeamentoDeMovimento.assistencia(usado, cheio, zona, forca, expo)
+		}
+		var px: Float? = null
+		var py: Float? = null
+		val m = movimento
+		if(qualityPrefs.tiltAssist && m != null && m.rolagemValida && faixa > 0.1f)
+		{
+			px = (m.diagGraus / faixa).coerceIn(-1.2f, 1.2f)
+			py = assistenciaEstado.fracao()
+		}
+		PainelDeAjuste.desenharCurva(canvas, android.graphics.RectF(x0, 168f, x1, 430f),
+				amostrasCurva, forca, px, py,
+				"-${faixa.toInt()}°", "+${faixa.toInt()}°", "±${(forca * 100f).toInt()}%")
+	}
+
+	/** Valor da linha da ajuda: desligada, ou o angulo e o que ela soma. */
+	private fun textoAssistencia(): String
+	{
+		if(!qualityPrefs.tiltAssist)
 			return "Off"
 		val m = movimento ?: return "On"
 		if(!m.rolagemValida)
 			return "On · waiting"
-		val eixo = if(qualityPrefs.steerByRotation) "yaw" else "roll"
-		return "On · %.0f° %s".format(m.diagGraus, eixo)
+		val soma = (assistenciaEstado.fracao() * 100f).toInt()
+		return "On · %.0f°  %+d%%".format(m.diagGraus, soma)
 	}
 
 	/** Tecla da pagina de movimento. Devolve false quando a tecla nao e dela. */
@@ -1528,42 +1523,45 @@ class VrStreamActivity: ComponentActivity()
 				qualityPrefs.headFeel = (qualityPrefs.headFeel + 4) % 5
 			KeyEvent.KEYCODE_BUTTON_SELECT ->
 			{
-				val ligar = !qualityPrefs.tiltSteering
+				val ligar = !qualityPrefs.tiltAssist
 				if(ligar)
 				{
 					movimento?.recentrarInclinacao()
-					inclinacaoEstado.reiniciar()
+					assistenciaEstado.reiniciar()
 				}
-				qualityPrefs.tiltSteering = ligar
-				trace("Tilt steering: " + if(ligar) "on, neutral is where the controller is now" else "off")
+				qualityPrefs.tiltAssist = ligar
+				trace("Tilt assist: " + if(ligar) "on, neutral is where the controller is now" else "off")
 			}
 			KeyEvent.KEYCODE_DPAD_RIGHT ->
-				qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + 1) % 5
+				qualityPrefs.assistStrength = (qualityPrefs.assistStrength + 1) %
+						StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size
 			KeyEvent.KEYCODE_DPAD_LEFT ->
-				qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + 4) % 5
+				qualityPrefs.assistStrength = (qualityPrefs.assistStrength +
+						StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size - 1) %
+						StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_R2 ->
-				qualityPrefs.tiltRange = (qualityPrefs.tiltRange + 1) % 4
+				qualityPrefs.assistRange = (qualityPrefs.assistRange + 1) %
+						StreamQualityPrefs.ASSIST_RANGE_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_L2 ->
-				qualityPrefs.tiltRange = (qualityPrefs.tiltRange + 3) % 4
+				qualityPrefs.assistRange = (qualityPrefs.assistRange +
+						StreamQualityPrefs.ASSIST_RANGE_NAMES.size - 1) %
+						StreamQualityPrefs.ASSIST_RANGE_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_Y ->
-			{
-				qualityPrefs.tiltCurve = (qualityPrefs.tiltCurve + 1) % StreamQualityPrefs.TILT_CURVE_NAMES.size
-				trace("Tilt curve: " + StreamQualityPrefs.TILT_CURVE_NAMES[qualityPrefs.tiltCurve])
-			}
+				qualityPrefs.assistSoft = (qualityPrefs.assistSoft + 1) %
+						StreamQualityPrefs.ASSIST_SOFT_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_START ->
-			{
-				val n = StreamQualityPrefs.STEER_AXIS_NAMES.size
-				qualityPrefs.steerAxis = (qualityPrefs.steerAxis + 1) % n
-				movimento?.recentrarInclinacao()
-				inclinacaoEstado.reiniciar()
-				trace("Steer with: " + StreamQualityPrefs.STEER_AXIS_NAMES[qualityPrefs.steerAxis])
-			}
+				qualityPrefs.assistDead = (qualityPrefs.assistDead + 1) %
+						StreamQualityPrefs.ASSIST_DEAD_NAMES.size
+			KeyEvent.KEYCODE_BUTTON_THUMBR ->
+				qualityPrefs.assistSmooth = (qualityPrefs.assistSmooth + 1) %
+						StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_A ->
 			{
 				xr?.recenter()
 				movimento?.recentrarInclinacao()
+				assistenciaEstado.reiniciar()
 				olharEstado.reiniciar()
-				trace("Recentered the screen and the steering neutral")
+				trace("Recentered the screen and the tilt neutral")
 			}
 			else -> return false
 		}
@@ -1955,7 +1953,8 @@ class VrStreamActivity: ComponentActivity()
 				hatX = x
 				if(x != 0)
 				{
-					qualityPrefs.tiltSensitivity = (qualityPrefs.tiltSensitivity + (if(x > 0) 1 else 4)) % 5
+					val n = StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size
+					qualityPrefs.assistStrength = (qualityPrefs.assistStrength + (if(x > 0) 1 else n - 1)) % n
 					ultimoAjuste = if(x > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
 					mudou = true
 				}
@@ -2109,7 +2108,7 @@ class VrStreamActivity: ComponentActivity()
 				r3Solo = adjustMode && !thumbLDown
 			else
 			{
-				if(r3Solo && adjustMode)
+				if(r3Solo && adjustMode && !paginaMovimento)
 					alternarGatilhos()
 				r3Solo = false
 			}
@@ -2317,6 +2316,7 @@ class VrStreamActivity: ComponentActivity()
 			{
 				xr?.recenter()
 				movimento?.recentrarInclinacao()
+				assistenciaEstado.reiniciar()
 				olharEstado.reiniciar()
 			}
 			KeyEvent.KEYCODE_BUTTON_Y -> // Triângulo: quanto do quarto aparece
@@ -2895,50 +2895,54 @@ class VrStreamActivity: ComponentActivity()
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.HEAD_FEEL_NAMES.size,
 								qualityPrefs.headFeel),
 						r(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalHorizontal, "Tilt sensitivity",
-						nomeDegrau(StreamQualityPrefs.TILT_SENS_NAMES[qualityPrefs.tiltSensitivity]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_SENS_NAMES.size,
-								qualityPrefs.tiltSensitivity),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Tilt assist",
+						textoAssistencia(),
+						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltAssist),
+						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.DirecionalHorizontal, "Assist strength",
+						StreamQualityPrefs.ASSIST_STRENGTH_NAMES[qualityPrefs.assistStrength],
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size,
+								qualityPrefs.assistStrength),
 						r(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Triangulo, "Tilt curve",
-						nomeDegrau(StreamQualityPrefs.TILT_CURVE_NAMES[qualityPrefs.tiltCurve]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_CURVE_NAMES.size,
-								qualityPrefs.tiltCurve),
-						r(KeyEvent.KEYCODE_BUTTON_Y)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L2  R2"), "Full lock",
-						nomeDegrau(StreamQualityPrefs.TILT_RANGE_NAMES[qualityPrefs.tiltRange]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.TILT_RANGE_NAMES.size,
-								qualityPrefs.tiltRange),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L2  R2"), "Lean range",
+						StreamQualityPrefs.ASSIST_RANGE_NAMES[qualityPrefs.assistRange],
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_RANGE_NAMES.size,
+								qualityPrefs.assistRange),
 						r(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2))
 			)
 			val ajuste = listOf(
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Options"), "Steer with",
-						nomeDegrau(StreamQualityPrefs.STEER_AXIS_NAMES[qualityPrefs.steerAxis]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.STEER_AXIS_NAMES.size,
-								qualityPrefs.steerAxis),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Triangulo, "Curve softness",
+						nomeDegrau(StreamQualityPrefs.ASSIST_SOFT_NAMES[qualityPrefs.assistSoft]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_SOFT_NAMES.size,
+								qualityPrefs.assistSoft),
+						r(KeyEvent.KEYCODE_BUTTON_Y)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Options"), "Deadzone",
+						nomeDegrau(StreamQualityPrefs.ASSIST_DEAD_NAMES[qualityPrefs.assistDead]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_DEAD_NAMES.size,
+								qualityPrefs.assistDead),
 						r(KeyEvent.KEYCODE_BUTTON_START)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Share"), "Steering",
-						textoInclinacao(),
-						PainelDeAjuste.Extra.Chave(qualityPrefs.tiltSteering),
-						r(KeyEvent.KEYCODE_BUTTON_SELECT)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("R stick"), "Left stick",
 						"${qualityPrefs.leftStickPercent}%",
 						PainelDeAjuste.Extra.Barra(StreamQualityPrefs.fracaoLeftStick(qualityPrefs.leftStickPercent)),
-						r(TECLA_STICK_ESQ)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Cruz, "Recenter", "Screen and wheel",
-						realce = r(KeyEvent.KEYCODE_BUTTON_A))
+						r(TECLA_STICK_ESQ))
 			)
 			val outrosMovimento = listOf(
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("L3"), "Screen page", "Back",
 						realce = r(KeyEvent.KEYCODE_BUTTON_THUMBL)),
-				gatilhos,
-				outros.last()
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("R3"), "Smoothing",
+						nomeDegrau(StreamQualityPrefs.ASSIST_SMOOTH_NAMES[qualityPrefs.assistSmooth]),
+						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size,
+								qualityPrefs.assistSmooth),
+						r(KeyEvent.KEYCODE_BUTTON_THUMBR)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Cruz, "Recenter", "Screen and tilt",
+						realce = r(KeyEvent.KEYCODE_BUTTON_A))
 			)
 			PainelDeAjuste.desenhar(bitmap, StreamQualityPrefs.CHORD_NAMES[qualityPrefs.tuningChord].uppercase(),
-					mov, ajuste, outrosMovimento, medidores(),
+					mov, ajuste, outrosMovimento, emptyList(),
 					titulo = "Motion controls",
 					secaoEsquerda = "MOTION",
-					secaoDireita = "STEER & STICK")
+					secaoDireita = "TILT ASSIST",
+					grafico = { tela, x0, x1 -> desenharGraficoAssistencia(tela, x0, x1) })
 			xr?.setHudBitmap(bitmap)
 			return
 		}
@@ -3014,13 +3018,12 @@ class VrStreamActivity: ComponentActivity()
 					"stick $px%  $py%",
 					if(olharEstado.armado()) PainelDeAjuste.Estado.BOM else PainelDeAjuste.Estado.ATENCAO)
 		}
-		if(qualityPrefs.tiltSteering)
+		if(qualityPrefs.tiltAssist)
 		{
 			val m = movimento
 			val leitura = m?.diagTexto() ?: "waiting"
-			val pct = (prevLX.toInt() * 100f / 32767f).toInt()
-			val nomeEixo = if(qualityPrefs.steerByRotation) "Steer" else "Tilt"
-			lista += PainelDeAjuste.Medidor(nomeEixo, leitura, "stick $pct%",
+			val soma = (assistenciaEstado.fracao() * 100f).toInt()
+			lista += PainelDeAjuste.Medidor("Tilt", leitura, "adds %+d%%".format(soma),
 					if(m?.rolagemValida == true) PainelDeAjuste.Estado.BOM else PainelDeAjuste.Estado.ATENCAO)
 		}
 		medidorDoControle()?.let { lista += it }

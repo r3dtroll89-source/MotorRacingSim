@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Bundle
 import android.util.Log
 import android.util.TypedValue
@@ -290,68 +291,62 @@ class LauncherActivity: Activity()
 			prefs.headInvertY = !prefs.headInvertY
 			Log.i(TAG, "Invert look: ${prefs.headInvertY}")
 		})
-		coluna.addView(linha("Steering",
-				{ liga(prefs.tiltSteering) }, { tiltSteeringHint() },
-				degraus = { 2 to (if(prefs.tiltSteering) 1 else 0) }) {
-			prefs.tiltSteering = !prefs.tiltSteering
-			Log.i(TAG, "Steering: ${prefs.tiltSteering}")
+		coluna.addView(linha("Tilt assist",
+				{ liga(prefs.tiltAssist) }, { tiltAssistHint() },
+				degraus = { 2 to (if(prefs.tiltAssist) 1 else 0) }) {
+			prefs.tiltAssist = !prefs.tiltAssist
+			Log.i(TAG, "Tilt assist: ${prefs.tiltAssist}")
 		})
-		coluna.addView(linha("Steer with",
-				{ nome(StreamQualityPrefs.STEER_AXIS_NAMES[prefs.steerAxis]) }, { steerAxisHint() },
-				degraus = { StreamQualityPrefs.STEER_AXIS_NAMES.size to prefs.steerAxis },
-				anterior = {
-					val n = StreamQualityPrefs.STEER_AXIS_NAMES.size
-					prefs.steerAxis = (prefs.steerAxis + n - 1) % n
-				}) {
-			val n = StreamQualityPrefs.STEER_AXIS_NAMES.size
-			prefs.steerAxis = (prefs.steerAxis + 1) % n
-			Log.i(TAG, "Steer with: ${StreamQualityPrefs.STEER_AXIS_NAMES[prefs.steerAxis]}")
+		coluna.addView(linha("Assist strength",
+				{ StreamQualityPrefs.ASSIST_STRENGTH_NAMES[prefs.assistStrength] }, { assistStrengthHint() },
+				degraus = { StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size to prefs.assistStrength },
+				anterior = { prefs.assistStrength = passo(prefs.assistStrength, StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size, -1) }) {
+			prefs.assistStrength = passo(prefs.assistStrength, StreamQualityPrefs.ASSIST_STRENGTH_NAMES.size, 1)
+			Log.i(TAG, "Assist strength: ${StreamQualityPrefs.ASSIST_STRENGTH_NAMES[prefs.assistStrength]}")
 		})
-		coluna.addView(linha("Tilt sensitivity",
-				{ nome(StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]) }, { tiltSensitivityHint() },
-				degraus = { StreamQualityPrefs.TILT_SENS_NAMES.size to prefs.tiltSensitivity },
-				anterior = { prefs.tiltSensitivity = (prefs.tiltSensitivity + 4) % 5 }) {
-			prefs.tiltSensitivity = (prefs.tiltSensitivity + 1) % 5
-			Log.i(TAG, "Tilt sensitivity: ${StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]}")
+		coluna.addView(linha("Lean range",
+				{ StreamQualityPrefs.ASSIST_RANGE_NAMES[prefs.assistRange] }, { assistRangeHint() },
+				degraus = { StreamQualityPrefs.ASSIST_RANGE_NAMES.size to prefs.assistRange },
+				anterior = { prefs.assistRange = passo(prefs.assistRange, StreamQualityPrefs.ASSIST_RANGE_NAMES.size, -1) }) {
+			prefs.assistRange = passo(prefs.assistRange, StreamQualityPrefs.ASSIST_RANGE_NAMES.size, 1)
+			Log.i(TAG, "Lean range: ${StreamQualityPrefs.ASSIST_RANGE_NAMES[prefs.assistRange]}")
 		})
-		coluna.addView(linha("Tilt curve",
-				{ nome(StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]) }, { tiltCurveHint() },
-				degraus = { StreamQualityPrefs.TILT_CURVE_NAMES.size to prefs.tiltCurve },
-				anterior = {
-					val n = StreamQualityPrefs.TILT_CURVE_NAMES.size
-					prefs.tiltCurve = (prefs.tiltCurve + n - 1) % n
-				}) {
-			val n = StreamQualityPrefs.TILT_CURVE_NAMES.size
-			prefs.tiltCurve = (prefs.tiltCurve + 1) % n
-			Log.i(TAG, "Tilt curve: ${StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]}")
+		coluna.addView(linha("Curve softness",
+				{ nome(StreamQualityPrefs.ASSIST_SOFT_NAMES[prefs.assistSoft]) }, { assistSoftHint() },
+				degraus = { StreamQualityPrefs.ASSIST_SOFT_NAMES.size to prefs.assistSoft },
+				anterior = { prefs.assistSoft = passo(prefs.assistSoft, StreamQualityPrefs.ASSIST_SOFT_NAMES.size, -1) }) {
+			prefs.assistSoft = passo(prefs.assistSoft, StreamQualityPrefs.ASSIST_SOFT_NAMES.size, 1)
+			Log.i(TAG, "Curve softness: ${StreamQualityPrefs.ASSIST_SOFT_NAMES[prefs.assistSoft]}")
 		})
 		coluna.addView(linha("Tilt deadzone",
-				{ nome(StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]) }, { tiltDeadzoneHint() },
-				degraus = { StreamQualityPrefs.TILT_DEAD_NAMES.size to prefs.tiltDeadzone },
-				anterior = { prefs.tiltDeadzone = (prefs.tiltDeadzone + 4) % 5 }) {
-			prefs.tiltDeadzone = (prefs.tiltDeadzone + 1) % 5
-			Log.i(TAG, "Tilt deadzone: ${StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]}")
-		})
-		coluna.addView(linha("Full-lock angle",
-				{ nome(StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]) }, { tiltRangeHint() },
-				degraus = { StreamQualityPrefs.TILT_RANGE_NAMES.size to prefs.tiltRange },
-				anterior = { prefs.tiltRange = (prefs.tiltRange + 3) % 4 }) {
-			prefs.tiltRange = (prefs.tiltRange + 1) % 4
-			Log.i(TAG, "Full-lock angle: ${StreamQualityPrefs.TILT_RANGE_NAMES[prefs.tiltRange]}")
+				{ nome(StreamQualityPrefs.ASSIST_DEAD_NAMES[prefs.assistDead]) }, { assistDeadHint() },
+				degraus = { StreamQualityPrefs.ASSIST_DEAD_NAMES.size to prefs.assistDead },
+				anterior = { prefs.assistDead = passo(prefs.assistDead, StreamQualityPrefs.ASSIST_DEAD_NAMES.size, -1) }) {
+			prefs.assistDead = passo(prefs.assistDead, StreamQualityPrefs.ASSIST_DEAD_NAMES.size, 1)
+			Log.i(TAG, "Tilt deadzone: ${StreamQualityPrefs.ASSIST_DEAD_NAMES[prefs.assistDead]}")
 		})
 		coluna.addView(linha("Tilt smoothing",
-				{ nome(StreamQualityPrefs.TILT_SMOOTH_NAMES[prefs.tiltSmoothing]) }, { tiltSmoothingHint() },
-				degraus = { StreamQualityPrefs.TILT_SMOOTH_NAMES.size to prefs.tiltSmoothing },
-				anterior = { prefs.tiltSmoothing = (prefs.tiltSmoothing + 3) % 4 }) {
-			prefs.tiltSmoothing = (prefs.tiltSmoothing + 1) % 4
-			Log.i(TAG, "Tilt smoothing: ${StreamQualityPrefs.TILT_SMOOTH_NAMES[prefs.tiltSmoothing]}")
+				{ nome(StreamQualityPrefs.ASSIST_SMOOTH_NAMES[prefs.assistSmooth]) }, { assistSmoothHint() },
+				degraus = { StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size to prefs.assistSmooth },
+				anterior = { prefs.assistSmooth = passo(prefs.assistSmooth, StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size, -1) }) {
+			prefs.assistSmooth = passo(prefs.assistSmooth, StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size, 1)
+			Log.i(TAG, "Tilt smoothing: ${StreamQualityPrefs.ASSIST_SMOOTH_NAMES[prefs.assistSmooth]}")
 		})
+		coluna.addView(graficoDeCurva(polegar = false))
 		coluna.addView(linha("Invert tilt",
 				{ liga(prefs.tiltInvert) }, { tiltInvertHint() },
 				degraus = { 2 to (if(prefs.tiltInvert) 1 else 0) }) {
 			prefs.tiltInvert = !prefs.tiltInvert
 			Log.i(TAG, "Invert tilt: ${prefs.tiltInvert}")
 		})
+		coluna.addView(linha("Stick curve",
+				{ nome(StreamQualityPrefs.STICK_CURVE_NAMES[prefs.stickCurve]) }, { stickCurveHint() },
+				degraus = { StreamQualityPrefs.STICK_CURVE_NAMES.size to prefs.stickCurve },
+				anterior = { prefs.stickCurve = passo(prefs.stickCurve, StreamQualityPrefs.STICK_CURVE_NAMES.size, -1) }) {
+			prefs.stickCurve = passo(prefs.stickCurve, StreamQualityPrefs.STICK_CURVE_NAMES.size, 1)
+			Log.i(TAG, "Stick curve: ${StreamQualityPrefs.STICK_CURVE_NAMES[prefs.stickCurve]}")
+		})
+		coluna.addView(graficoDeCurva(polegar = true))
 		coluna.addView(controleStick())
 		coluna.addView(linha("Spatial audio",
 				{ if(currentMode() == DisplayMode.WINDOW) "Head-locked" else nome(StreamQualityPrefs.SPATIAL_NAMES[prefs.spatialAudio]) },
@@ -1212,54 +1207,108 @@ class LauncherActivity: Activity()
 	private fun invertLookHint() =
 		"Looking up pushes the camera down. For a game that already inverts the right stick."
 
-	private fun tiltSteeringHint() =
-		"The controller steers in place of the left stick's horizontal axis. Rotation, the default, "
-				.plus("is a twist around vertical. Tilt is a lean to the side. Up and down stay on the ")
-				.plus("stick. Push the stick sideways, past a short travel, and the stick takes over until ")
-				.plus("you let it back. Off until you turn it on. The pose you are holding when it turns ")
-				.plus("on is straight ahead. Immersive only.")
+	private fun passo(atual: Int, tamanho: Int, delta: Int) =
+		(atual + delta % tamanho + tamanho) % tamanho
 
-	private fun steerAxisHint() =
-		"Rotation, the default, twists the controller around vertical, like turning the bars of a "
-				.plus("bike. The angle comes from the gyroscope, and Cross on the motion page sets the ")
-				.plus("pose you are holding as straight ahead. Tilt leans the controller left and right, ")
-				.plus("the older way. Options cycles this on the motion page.")
+	private fun tiltAssistHint() =
+		"A small lean of the controller adds a little to the left stick's sideways axis. The thumbstick "
+				.plus("stays in charge. Off until you turn it on. Share does this on the motion page. ")
+				.plus("The pose you are holding when it turns on, and Cross after that, is straight ahead. ")
+				.plus("Immersive only.")
 
-	private fun tiltSensitivityHint() =
-		"How far the controller moves before the steer is full. Medium, the default, fills the stick "
-				.plus("at the full-lock angle. Sharp fills it sooner. Gentle asks for a deeper move.")
+	private fun assistStrengthHint() =
+		"How much a full lean can add, as a percent of the stick. 28%, the default, is a light help. "
+				.plus("The thumbstick can still reach either end on its own.")
 
-	private fun tiltCurveHint() =
-		"The shape from straight to full lock. Handlebar, the default, rises almost with the angle, "
-				.plus("like the controller is the bar of a bike. A held angle stays steady, and a quick ")
-				.plus("throw takes a moment to reach the stop. Linear rises evenly. Gentle stays light ")
-				.plus("through the first degrees and firms up near the end. Very gentle stays light for ")
-				.plus("longer. Triangle cycles this in the motion page.")
+	private fun assistRangeHint() =
+		"How far you lean before the assist reaches the strength above. 25°, the default, is a "
+				.plus("comfortable tilt. L2 and R2 change this on the motion page.")
 
-	private fun tiltDeadzoneHint() =
-		"Angle that still counts as straight. The edge fades in, so the steer starts gradually. "
-				.plus("Normal is under a degree. On Handlebar, Normal is about one degree.")
+	private fun assistSoftHint() =
+		"The shape of the graph below. Soft, the default, starts gently and builds toward the end of "
+				.plus("the lean. Easy is closer to a straight line. Triangle cycles this on the motion page.")
 
-	private fun tiltRangeHint() =
-		"How far a full steer is, at medium sensitivity. Medium, the default, is about 32 degrees "
-				.plus("of rotation. A lean on Handlebar uses that same step as about 45 degrees. ")
-				.plus("Short is less and Wide is more.")
+	private fun assistDeadHint() =
+		"Lean that still counts as straight. The edge fades in. Normal, the default, is a little over "
+				.plus("one degree. Options cycles this on the motion page.")
+
+	private fun assistSmoothHint() =
+		"How calmly the added steer follows the lean. Normal, the default, is a slow follow, and a "
+				.plus("quick tilt still takes a moment to arrive. R3 cycles this on the motion page.")
 
 	private fun leftStickHint() =
 		"Scales the physical left thumbstick, both axes, from 25% to 150%. 100%, the default, "
-				.plus("is unchanged. It does not add a deadzone. Steering still replaces the "
-						+ "horizontal axis until you push the stick past a short travel; that push "
-						+ "is measured before this scale, and the stick you then send is scaled. "
+				.plus("is unchanged. It does not add a deadzone. Tilt assist adds on after this scale. "
 						+ "Up and down are always scaled. In the motion page, the right stick moves this.")
 
-	private fun tiltSmoothingHint() =
-		"How quickly the steer follows the controller. Light is the default. On Linear, Gentle and "
-				.plus("Very gentle, Light stays quick and Off follows the sensor directly. Handlebar ")
-				.plus("keeps its own weight on every step: Light is a calm follow, and Heavy is slower. ")
-				.plus("A snap on Handlebar still takes a moment to reach full lock.")
-
 	private fun tiltInvertHint() =
-		"Steer the other way. Use it if the car turns opposite to the controller."
+		"Lean the other way. Use it if a tilt to the right steers the wrong way in the game."
+
+	private fun stickCurveHint() =
+		"Softens the middle of the left stick's sideways axis, for a game whose steering is twitchy. "
+				.plus("Off, the default, leaves the stick as it is. A full push still reaches the end.")
+
+	/** Grafico da ajuda, ou da curva do polegar. Redesenha quando um ajuste muda. */
+	private fun graficoDeCurva(polegar: Boolean): View
+	{
+		val titulo = TextView(this).apply {
+			text = if(polegar) "Stick curve" else "Tilt assist curve"
+			setTextColor(Estilo.SECUNDARIO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_APOIO)
+		}
+		val amostras = FloatArray(41)
+		val desenho = object: View(this)
+		{
+			override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int)
+			{
+				val w = MeasureSpec.getSize(widthMeasureSpec)
+				setMeasuredDimension(w, dp(if(polegar) 120 else 168))
+			}
+
+			override fun onDraw(canvas: Canvas)
+			{
+				if(polegar)
+				{
+					val expo = StreamQualityPrefs.STICK_CURVE_EXPO[prefs.stickCurve]
+					for(i in amostras.indices)
+					{
+						val f = -1f + 2f * i / (amostras.size - 1)
+						val cru = (f * MapeamentoDeMovimento.EIXO_MAX).toInt()
+								.coerceIn(-MapeamentoDeMovimento.EIXO_MAX, MapeamentoDeMovimento.EIXO_MAX)
+						amostras[i] = MapeamentoDeMovimento.curvaPolegar(cru.toShort(), expo)
+					}
+					PainelDeAjuste.desenharCurva(canvas, RectF(0f, 0f, width.toFloat(), height.toFloat()),
+							amostras, 1f, null, null, "-100%", "+100%", "stick")
+				}
+				else
+				{
+					val faixa = StreamQualityPrefs.ASSIST_RANGE_DEG[prefs.assistRange]
+					val forca = StreamQualityPrefs.ASSIST_STRENGTH[prefs.assistStrength]
+					val zona = MapeamentoDeMovimento.radianos(StreamQualityPrefs.ASSIST_DEAD_DEG[prefs.assistDead])
+					val cheio = MapeamentoDeMovimento.radianos(faixa)
+					val expo = StreamQualityPrefs.ASSIST_SOFT_EXPO[prefs.assistSoft]
+					for(i in amostras.indices)
+					{
+						val graus = -faixa + 2f * faixa * i / (amostras.size - 1)
+						val ang = MapeamentoDeMovimento.radianos(graus)
+						val usado = if(prefs.tiltInvert) -ang else ang
+						amostras[i] = MapeamentoDeMovimento.assistencia(usado, cheio, zona, forca, expo)
+					}
+					PainelDeAjuste.desenharCurva(canvas, RectF(0f, 0f, width.toFloat(), height.toFloat()),
+							amostras, forca, null, null,
+							"-${faixa.toInt()}°", "+${faixa.toInt()}°", "±${(forca * 100f).toInt()}%")
+				}
+			}
+		}
+		atualizacoes += { desenho.invalidate() }
+		return LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(18), dp(8), dp(18), dp(8))
+			addView(titulo)
+			addView(desenho, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+			layoutParams = Estilo.margem(context, 0, 8)
+		}
+	}
 
 	private fun microfoneHint() =
 		if(prefs.microphone)

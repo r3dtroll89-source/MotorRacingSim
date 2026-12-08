@@ -115,7 +115,8 @@ object PainelDeAjuste
 			outros: List<Linha>, medidores: List<Medidor>,
 			titulo: String = "Screen settings",
 			secaoEsquerda: String = "SCREEN",
-			secaoDireita: String = "PICTURE & CONTROLLER")
+			secaoDireita: String = "PICTURE & CONTROLLER",
+			grafico: ((Canvas, Float, Float) -> Unit)? = null)
 	{
 		val canvas = Canvas(bitmap)
 		canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
@@ -130,7 +131,7 @@ object PainelDeAjuste
 
 		secao(canvas, coluna(0).first, coluna(1).second, 146f, secaoEsquerda)
 		secao(canvas, coluna(2).first, coluna(3).second, 146f, secaoDireita)
-		secao(canvas, coluna(4).first, coluna(4).second, 146f, "LIVE")
+		secao(canvas, coluna(4).first, coluna(4).second, 146f, if(grafico != null) "CURVE" else "LIVE")
 
 		val colunas = listOf(tela.take(3), tela.drop(3).take(3), imagem.take(3), outros.take(3))
 		for((i, linhas) in colunas.withIndex())
@@ -144,7 +145,10 @@ object PainelDeAjuste
 		// nao ajuste.
 		val xDiv = coluna(4).first - VAO / 2f
 		canvas.drawRect(xDiv, 160f, xDiv + 1f, h - 30f, Paint().apply { color = Color.argb(18, 255, 255, 255) })
-		medidores(canvas, coluna(4).first, coluna(4).second, medidores)
+		if(grafico != null)
+			grafico(canvas, coluna(4).first, coluna(4).second)
+		else
+			medidores(canvas, coluna(4).first, coluna(4).second, medidores)
 	}
 
 	private fun cabecalho(canvas: Canvas, w: Float, atalho: String, tituloTela: String)
@@ -421,6 +425,62 @@ object PainelDeAjuste
 				})
 		canvas.drawCircle(if(ligada) xDireita - 15f else xDireita - 41f, y + 52f, 11f,
 				Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+	}
+
+	/**
+	 * Curva da ajuda. [amostras] vai da esquerda para a direita, em fração de
+	 * curso. [yMax] e o teto do eixo. [pontoX] fica entre -1 e 1 no angulo,
+	 * [pontoY] e a fração que esta saindo agora.
+	 */
+	fun desenharCurva(canvas: Canvas, area: RectF, amostras: FloatArray, yMax: Float,
+			pontoX: Float?, pontoY: Float?, esquerda: String, direita: String, topo: String)
+	{
+		if(amostras.size < 2 || yMax <= 0.001f)
+			return
+		val rotulo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SUAVE; textSize = 16f }
+		val plot = RectF(area.left + 36f, area.top + 8f, area.right - 8f, area.bottom - 28f)
+		canvas.drawRoundRect(plot, 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = Color.argb(28, 255, 255, 255)
+		})
+		val grade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = Color.argb(40, 255, 255, 255)
+			strokeWidth = 1f
+		}
+		canvas.drawLine(plot.left, plot.centerY(), plot.right, plot.centerY(), grade)
+		canvas.drawLine(plot.centerX(), plot.top, plot.centerX(), plot.bottom, grade)
+		val meio = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = Color.argb(28, 255, 255, 255)
+			strokeWidth = 1f
+		}
+		canvas.drawLine(plot.left, plot.top + plot.height() * 0.25f, plot.right, plot.top + plot.height() * 0.25f, meio)
+		canvas.drawLine(plot.left, plot.top + plot.height() * 0.75f, plot.right, plot.top + plot.height() * 0.75f, meio)
+		fun xDe(i: Int) = plot.left + plot.width() * i / (amostras.size - 1)
+		fun yDe(v: Float) = plot.centerY() - (v / yMax).coerceIn(-1f, 1f) * (plot.height() * 0.5f)
+		val traco = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = DESTAQUE
+			style = Paint.Style.STROKE
+			strokeWidth = 3f
+			strokeJoin = Paint.Join.ROUND
+			strokeCap = Paint.Cap.ROUND
+		}
+		val caminho = Path()
+		caminho.moveTo(xDe(0), yDe(amostras[0]))
+		for(i in 1 until amostras.size)
+			caminho.lineTo(xDe(i), yDe(amostras[i]))
+		canvas.drawPath(caminho, traco)
+		rotulo.textAlign = Paint.Align.LEFT
+		canvas.drawText(esquerda, plot.left, area.bottom - 6f, rotulo)
+		rotulo.textAlign = Paint.Align.RIGHT
+		canvas.drawText(direita, plot.right, area.bottom - 6f, rotulo)
+		rotulo.textAlign = Paint.Align.LEFT
+		canvas.drawText(topo, plot.left + 6f, plot.top + 18f, rotulo)
+		if(pontoX != null && pontoY != null)
+		{
+			val px = plot.centerX() + pontoX.coerceIn(-1f, 1f) * (plot.width() * 0.5f)
+			val py = yDe(pontoY)
+			canvas.drawCircle(px, py, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+			canvas.drawCircle(px, py, 4.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DESTAQUE })
+		}
 	}
 
 	/**

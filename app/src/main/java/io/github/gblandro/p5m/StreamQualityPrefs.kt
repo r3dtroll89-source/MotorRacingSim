@@ -475,51 +475,42 @@ class StreamQualityPrefs(context: Context)
 		set(value) { prefs.edit().putBoolean(KEY_HEAD_INVERT, value).apply() }
 
 	/**
-	 * A rolagem do controle substitui o eixo horizontal do analogico esquerdo.
-	 * Desligado de inicio. Nao mexe no giroscopio que o jogo le por conta propria.
+	 * Uma inclinacao leve soma um pouco no X do analogico esquerdo.
+	 * Desligado de inicio. O polegar continua sendo o comando principal.
+	 * Chave nova: a antiga ligava um volante que substituia o eixo.
 	 */
-	var tiltSteering: Boolean
-		get() = prefs.getBoolean(KEY_TILT, false)
-		set(value) { prefs.edit().putBoolean(KEY_TILT, value).apply() }
+	var tiltAssist: Boolean
+		get() = prefs.getBoolean(KEY_TILT_ASSIST, false)
+		set(value) { prefs.edit().putBoolean(KEY_TILT_ASSIST, value).apply() }
 
-	var tiltSensitivity: Int
-		get() = prefs.getInt(KEY_TILT_SENS, TILT_SENS_DEFAULT).coerceIn(0, 4)
-		set(value) { prefs.edit().putInt(KEY_TILT_SENS, value.coerceIn(0, 4)).apply() }
+	var assistStrength: Int
+		get() = prefs.getInt(KEY_ASSIST_STRENGTH, ASSIST_STRENGTH_DEFAULT).coerceIn(0, ASSIST_STRENGTH_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_ASSIST_STRENGTH, value.coerceIn(0, ASSIST_STRENGTH_NAMES.size - 1)).apply() }
 
-	/**
-	 * Forma da reta entre o reto e o angulo cheio. O padrao e a manopla:
-	 * sobe quase junto com a rolagem, e o curso cheio pede uma inclinacao funda.
-	 */
-	var tiltCurve: Int
-		get() = prefs.getInt(KEY_TILT_CURVE, TILT_CURVE_DEFAULT).coerceIn(0, TILT_CURVE_NAMES.size - 1)
-		set(value) { prefs.edit().putInt(KEY_TILT_CURVE, value.coerceIn(0, TILT_CURVE_NAMES.size - 1)).apply() }
+	var assistRange: Int
+		get() = prefs.getInt(KEY_ASSIST_RANGE, ASSIST_RANGE_DEFAULT).coerceIn(0, ASSIST_RANGE_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_ASSIST_RANGE, value.coerceIn(0, ASSIST_RANGE_NAMES.size - 1)).apply() }
 
-	var tiltDeadzone: Int
-		get() = prefs.getInt(KEY_TILT_DEAD, TILT_DEAD_DEFAULT).coerceIn(0, 4)
-		set(value) { prefs.edit().putInt(KEY_TILT_DEAD, value.coerceIn(0, 4)).apply() }
+	var assistSoft: Int
+		get() = prefs.getInt(KEY_ASSIST_SOFT, ASSIST_SOFT_DEFAULT).coerceIn(0, ASSIST_SOFT_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_ASSIST_SOFT, value.coerceIn(0, ASSIST_SOFT_NAMES.size - 1)).apply() }
 
-	var tiltRange: Int
-		get() = prefs.getInt(KEY_TILT_RANGE, TILT_RANGE_DEFAULT).coerceIn(0, 3)
-		set(value) { prefs.edit().putInt(KEY_TILT_RANGE, value.coerceIn(0, 3)).apply() }
+	var assistDead: Int
+		get() = prefs.getInt(KEY_ASSIST_DEAD, ASSIST_DEAD_DEFAULT).coerceIn(0, ASSIST_DEAD_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_ASSIST_DEAD, value.coerceIn(0, ASSIST_DEAD_NAMES.size - 1)).apply() }
 
-	var tiltSmoothing: Int
-		get() = prefs.getInt(KEY_TILT_SMOOTH, TILT_SMOOTH_DEFAULT).coerceIn(0, 3)
-		set(value) { prefs.edit().putInt(KEY_TILT_SMOOTH, value.coerceIn(0, 3)).apply() }
+	var assistSmooth: Int
+		get() = prefs.getInt(KEY_ASSIST_SMOOTH, ASSIST_SMOOTH_DEFAULT).coerceIn(0, ASSIST_SMOOTH_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_ASSIST_SMOOTH, value.coerceIn(0, ASSIST_SMOOTH_NAMES.size - 1)).apply() }
+
+	/** Amacia o meio do X do polegar. Desligado de inicio: o eixo sai como chegou. */
+	var stickCurve: Int
+		get() = prefs.getInt(KEY_STICK_CURVE, STICK_CURVE_DEFAULT).coerceIn(0, STICK_CURVE_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_STICK_CURVE, value.coerceIn(0, STICK_CURVE_NAMES.size - 1)).apply() }
 
 	var tiltInvert: Boolean
 		get() = prefs.getBoolean(KEY_TILT_INVERT, false)
 		set(value) { prefs.edit().putBoolean(KEY_TILT_INVERT, value).apply() }
-
-	/**
-	 * De onde sai o angulo que esterca. Rotacao, o padrao, e a guinada em
-	 * volta da vertical. Inclinacao e a rolagem de lado, o comportamento anterior.
-	 */
-	var steerAxis: Int
-		get() = prefs.getInt(KEY_STEER_AXIS, STEER_AXIS_DEFAULT).coerceIn(0, STEER_AXIS_NAMES.size - 1)
-		set(value) { prefs.edit().putInt(KEY_STEER_AXIS, value.coerceIn(0, STEER_AXIS_NAMES.size - 1)).apply() }
-
-	val steerByRotation: Boolean
-		get() = steerAxis == STEER_AXIS_ROTATION
 
 	/**
 	 * Ganho do analogico esquerdo fisico, em porcentagem. 100 deixa o eixo
@@ -654,18 +645,14 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_HEAD_DEAD = "head-deadzone"
 		private const val KEY_HEAD_RANGE = "head-range"
 		private const val KEY_HEAD_INVERT = "head-invert-y"
-		private const val KEY_TILT = "tilt-steering"
-		private const val KEY_TILT_SENS = "tilt-sensitivity"
-		private const val KEY_TILT_DEAD = "tilt-deadzone"
-		private const val KEY_TILT_RANGE = "tilt-range"
-		private const val KEY_TILT_SMOOTH = "tilt-smoothing"
+		private const val KEY_TILT_ASSIST = "tilt-assist"
+		private const val KEY_ASSIST_STRENGTH = "tilt-assist-strength"
+		private const val KEY_ASSIST_RANGE = "tilt-assist-range"
+		private const val KEY_ASSIST_SOFT = "tilt-assist-soft"
+		private const val KEY_ASSIST_DEAD = "tilt-assist-dead"
+		private const val KEY_ASSIST_SMOOTH = "tilt-assist-smooth"
+		private const val KEY_STICK_CURVE = "stick-curve"
 		private const val KEY_TILT_INVERT = "tilt-invert"
-		private const val KEY_STEER_AXIS = "steer-axis"
-		// Chave nova de proposito. A 103 gravava "gentle" no indice 1, e esse
-		// indice tem de continuar sendo gentle nas curvas antigas. Quem
-		// atualiza cai na manopla, o padrao novo, em vez de herdar a reta
-		// que ficava sensivel demais perto do fim.
-		private const val KEY_TILT_CURVE = "tilt-curve-v2"
 		private const val KEY_LEFT_STICK = "left-stick-percent"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
@@ -813,10 +800,8 @@ class StreamQualityPrefs(context: Context)
 		 * Os ganhos multiplicam antes do corte. O yaw cheio padrao e 40 graus,
 		 * e o teto do olhar macio fica em 62% do analogico: um olhar pequeno
 		 * ja passa da zona morta do jogo, e um olhar grande nao trava o giro.
-		 * A rolagem padrao da manopla enche o eixo por volta de 45 graus,
-		 * quase em reta. As outras curvas de inclinacao, no mesmo degrau,
-		 * enchem por volta de 32 graus. A rotacao do pulso enche em 32 graus
-		 * no degrau medio: torcer o pulso tem menos curso que inclinar.
+		 * A ajuda de inclinacao soma no X do polegar. O padrao chega a 28%
+		 * numa inclinacao de 25 graus, e comeca em zero.
 		 */
 		const val HEAD_SENS_DEFAULT = 1
 		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
@@ -844,29 +829,24 @@ class StreamQualityPrefs(context: Context)
 		val HEAD_FEEL_SMOOTH_MS = floatArrayOf(70f, 40f, 25f, 0f, 0f)
 		val HEAD_FEEL_SLEW = floatArrayOf(0f, 0f, 0f, 0f, 0f)
 
-		const val TILT_SENS_DEFAULT = 2
-		val TILT_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
-		// 1 enche o eixo no angulo cheio. Abaixo pede mais inclinacao; acima enche antes.
-		val TILT_SENS_GAIN = floatArrayOf(0.75f, 0.88f, 1.00f, 1.25f, 1.60f)
-		const val TILT_DEAD_DEFAULT = 2
-		val TILT_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
-		val TILT_DEAD_DEG = floatArrayOf(0f, 0.4f, 0.8f, 2f, 5f)
-		const val TILT_RANGE_DEFAULT = 1
-		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
-		val TILT_RANGE_DEG = floatArrayOf(20f, 32f, 40f, 50f)
-		/** Curso cheio da rotacao, nos mesmos quatro degraus. O medio e 32 graus. */
-		val ROT_RANGE_DEG = floatArrayOf(20f, 32f, 45f, 60f)
-		const val STEER_AXIS_ROTATION = 0
-		const val STEER_AXIS_TILT = 1
-		const val STEER_AXIS_DEFAULT = STEER_AXIS_ROTATION
-		val STEER_AXIS_NAMES = listOf("rotation", "tilt")
-		const val TILT_CURVE_HANDLEBAR = 0
-		const val TILT_CURVE_DEFAULT = TILT_CURVE_HANDLEBAR
-		val TILT_CURVE_NAMES = listOf("handlebar", "linear", "gentle", "very gentle")
-		val TILT_CURVE_EXPO = floatArrayOf(MapeamentoDeMovimento.MANOPLA_EXPO, 1.0f, 1.9f, 2.5f)
-		const val TILT_SMOOTH_DEFAULT = 1
-		val TILT_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
-		val TILT_SMOOTH_MS = floatArrayOf(0f, 12f, 28f, 70f)
+		const val ASSIST_STRENGTH_DEFAULT = 2
+		val ASSIST_STRENGTH_NAMES = listOf("15%", "22%", "28%", "35%", "45%")
+		val ASSIST_STRENGTH = floatArrayOf(0.15f, 0.22f, 0.28f, 0.35f, 0.45f)
+		const val ASSIST_RANGE_DEFAULT = 2
+		val ASSIST_RANGE_NAMES = listOf("15°", "20°", "25°", "35°")
+		val ASSIST_RANGE_DEG = floatArrayOf(15f, 20f, 25f, 35f)
+		const val ASSIST_SOFT_DEFAULT = 1
+		val ASSIST_SOFT_NAMES = listOf("easy", "soft", "gentle", "very gentle")
+		val ASSIST_SOFT_EXPO = floatArrayOf(1.15f, 1.45f, 1.8f, 2.2f)
+		const val ASSIST_DEAD_DEFAULT = 2
+		val ASSIST_DEAD_NAMES = listOf("off", "tight", "normal", "wide")
+		val ASSIST_DEAD_DEG = floatArrayOf(0f, 0.6f, 1.2f, 2.5f)
+		const val ASSIST_SMOOTH_DEFAULT = 2
+		val ASSIST_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
+		val ASSIST_SMOOTH_MS = floatArrayOf(0f, 40f, 80f, 140f)
+		const val STICK_CURVE_DEFAULT = 0
+		val STICK_CURVE_NAMES = listOf("off", "mild", "medium", "firm")
+		val STICK_CURVE_EXPO = floatArrayOf(1f, 1.2f, 1.45f, 1.8f)
 
 		const val LEFT_STICK_MIN = 25
 		const val LEFT_STICK_MAX = 150
