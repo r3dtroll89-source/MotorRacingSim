@@ -486,6 +486,14 @@ class StreamQualityPrefs(context: Context)
 		get() = prefs.getInt(KEY_TILT_SENS, TILT_SENS_DEFAULT).coerceIn(0, 4)
 		set(value) { prefs.edit().putInt(KEY_TILT_SENS, value.coerceIn(0, 4)).apply() }
 
+	/**
+	 * Forma da reta entre o reto e o angulo cheio. O padrao e achatado no
+	 * centro: os primeiros graus mexem pouco, e a reta firma perto do fim.
+	 */
+	var tiltCurve: Int
+		get() = prefs.getInt(KEY_TILT_CURVE, TILT_CURVE_DEFAULT).coerceIn(0, TILT_CURVE_NAMES.size - 1)
+		set(value) { prefs.edit().putInt(KEY_TILT_CURVE, value.coerceIn(0, TILT_CURVE_NAMES.size - 1)).apply() }
+
 	var tiltDeadzone: Int
 		get() = prefs.getInt(KEY_TILT_DEAD, TILT_DEAD_DEFAULT).coerceIn(0, 4)
 		set(value) { prefs.edit().putInt(KEY_TILT_DEAD, value.coerceIn(0, 4)).apply() }
@@ -501,6 +509,17 @@ class StreamQualityPrefs(context: Context)
 	var tiltInvert: Boolean
 		get() = prefs.getBoolean(KEY_TILT_INVERT, false)
 		set(value) { prefs.edit().putBoolean(KEY_TILT_INVERT, value).apply() }
+
+	/**
+	 * Ganho do analogico esquerdo fisico, em porcentagem. 100 deixa o eixo
+	 * como chegou. Nao mexe na inclinacao: ela substitui o X por conta propria.
+	 */
+	var leftStickPercent: Int
+		get() = snapLeftStick(prefs.getInt(KEY_LEFT_STICK, LEFT_STICK_DEFAULT))
+		set(value) { prefs.edit().putInt(KEY_LEFT_STICK, snapLeftStick(value)).apply() }
+
+	val leftStickGain: Float
+		get() = leftStickPercent / 100f
 
 	/** O microfone do Quest vai para o console (chat de voz). Desligado de início. */
 	var microphone: Boolean
@@ -630,6 +649,8 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_TILT_RANGE = "tilt-range"
 		private const val KEY_TILT_SMOOTH = "tilt-smoothing"
 		private const val KEY_TILT_INVERT = "tilt-invert"
+		private const val KEY_TILT_CURVE = "tilt-curve"
+		private const val KEY_LEFT_STICK = "left-stick-percent"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
 		const val RUMBLE_CLASSICO = 0
@@ -776,7 +797,8 @@ class StreamQualityPrefs(context: Context)
 		 * Os ganhos multiplicam antes do corte. O yaw cheio padrao e 40 graus,
 		 * e o teto do olhar macio fica em 62% do analogico: um olhar pequeno
 		 * ja passa da zona morta do jogo, e um olhar grande nao trava o giro.
-		 * A rolagem padrao enche o eixo em cerca de 14 graus.
+		 * A rolagem padrao enche o eixo por volta de 32 graus, numa curva
+		 * achatada no centro: os primeiros graus quase nao estercam.
 		 */
 		const val HEAD_SENS_DEFAULT = 1
 		val HEAD_SENS_NAMES = listOf("soft", "low", "medium", "high", "sharp")
@@ -806,15 +828,35 @@ class StreamQualityPrefs(context: Context)
 
 		const val TILT_SENS_DEFAULT = 2
 		val TILT_SENS_NAMES = listOf("gentle", "low", "medium", "high", "sharp")
-		val TILT_SENS_GAIN = floatArrayOf(0.85f, 1.15f, 1.45f, 1.90f, 2.50f)
+		// 1 enche o eixo no angulo cheio. Abaixo pede mais inclinacao; acima enche antes.
+		val TILT_SENS_GAIN = floatArrayOf(0.75f, 0.88f, 1.00f, 1.25f, 1.60f)
 		const val TILT_DEAD_DEFAULT = 2
 		val TILT_DEAD_NAMES = listOf("off", "tight", "normal", "wide", "loose")
 		val TILT_DEAD_DEG = floatArrayOf(0f, 0.4f, 0.8f, 2f, 5f)
 		const val TILT_RANGE_DEFAULT = 1
 		val TILT_RANGE_NAMES = listOf("short", "medium", "long", "wide")
-		val TILT_RANGE_DEG = floatArrayOf(8f, 14f, 22f, 35f)
+		val TILT_RANGE_DEG = floatArrayOf(20f, 32f, 40f, 50f)
+		const val TILT_CURVE_DEFAULT = 1
+		val TILT_CURVE_NAMES = listOf("linear", "gentle", "very gentle")
+		val TILT_CURVE_EXPO = floatArrayOf(1.0f, 1.9f, 2.5f)
 		const val TILT_SMOOTH_DEFAULT = 1
 		val TILT_SMOOTH_NAMES = listOf("off", "light", "normal", "heavy")
 		val TILT_SMOOTH_MS = floatArrayOf(0f, 12f, 28f, 70f)
+
+		const val LEFT_STICK_MIN = 25
+		const val LEFT_STICK_MAX = 150
+		const val LEFT_STICK_STEP = 5
+		const val LEFT_STICK_DEFAULT = 100
+
+		fun snapLeftStick(valor: Int): Int
+		{
+			val preso = valor.coerceIn(LEFT_STICK_MIN, LEFT_STICK_MAX)
+			val passos = Math.round((preso - LEFT_STICK_MIN) / LEFT_STICK_STEP.toFloat())
+			return (LEFT_STICK_MIN + passos * LEFT_STICK_STEP).coerceIn(LEFT_STICK_MIN, LEFT_STICK_MAX)
+		}
+
+		fun fracaoLeftStick(percent: Int): Float =
+			(snapLeftStick(percent) - LEFT_STICK_MIN).toFloat() /
+					(LEFT_STICK_MAX - LEFT_STICK_MIN)
 	}
 }

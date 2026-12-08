@@ -117,21 +117,80 @@ fun main() {
     check(m.lateralMelhor(girouEmY, g0, 2, 0) == 1)
     check(m.lateralMelhor(jaEmG, g0, 2, 0) == 0)
     println("PASS: gravity units, roll axis, and a wrong axis get corrected")
-    check(abs(m.respostaInclinacao(0f, 0.244f, 0f, 1.45f, 0.20f)) < 1e-5f)
-    val umGrau = abs(m.respostaInclinacao(0.0175f, 0.244f, 0.014f, 1.45f, 0.20f))
-    check(umGrau >= 0.18f) { umGrau }
-    val quaseReto = abs(m.respostaInclinacao(0.004f, 0.244f, 0.014f, 1.45f, 0.20f))
-    check(quaseReto < 0.08f) { quaseReto }
-    val cinco = abs(m.respostaInclinacao(0.087f, 0.244f, 0.014f, 1.45f, 0.20f))
-    check(cinco > umGrau && cinco < 0.85f) { "$umGrau -> $cinco" }
-    val cheioTilt = abs(m.respostaInclinacao(0.244f, 0.244f, 0.014f, 1.45f, 0.20f))
-    check(cheioTilt > 0.95f) { cheioTilt }
-    println("PASS: a degree of lean already steers, and the rise stays progressive")
+    val cheio = m.radianos(32f)
+    val zona = m.radianos(0.8f)
+    val expo = 1.9f
+    check(abs(m.respostaInclinacao(0f, cheio, zona, 1f, expo)) < 1e-5f)
+    fun em(graus: Float) = abs(m.respostaInclinacao(m.radianos(graus), cheio, zona, 1f, expo))
+    val um = em(1f)
+    val tres = em(3f)
+    val cincoG = em(5f)
+    val dez = em(10f)
+    val vinte = em(20f)
+    val trinta = em(30f)
+    val cheioTilt = em(32f)
+    check(um < 0.03f) { um }
+    check(tres > um && tres < 0.04f) { tres }
+    check(cincoG > tres && cincoG < 0.08f) { cincoG }
+    check(dez > cincoG && dez < 0.20f) { dez }
+    check(vinte > dez && vinte < 0.55f) { vinte }
+    check(trinta > vinte && trinta < 0.98f) { trinta }
+    check(cheioTilt > 0.98f) { cheioTilt }
+    var anterior = 0f
+    var maiorSalto = 0f
+    var grau = 0f
+    while(grau <= 35f)
+    {
+        val agora = em(grau)
+        check(agora + 1e-5f >= anterior) { "$grau $anterior -> $agora" }
+        maiorSalto = maxOf(maiorSalto, agora - anterior)
+        anterior = agora
+        grau += 0.5f
+    }
+    check(maiorSalto < 0.08f) { maiorSalto }
+    val reto = abs(m.respostaInclinacao(m.radianos(1f), cheio, 0f, 1f, expo))
+    val linear = abs(m.respostaInclinacao(m.radianos(10f), cheio, zona, 1f, 1f))
+    val gentil = abs(m.respostaInclinacao(m.radianos(10f), cheio, zona, 1f, 1.9f))
+    val mais = abs(m.respostaInclinacao(m.radianos(10f), cheio, zona, 1f, 2.5f))
+    check(reto < 0.08f) { reto }
+    check(linear > gentil && gentil > mais) { "$linear $gentil $mais" }
+    val cedo = abs(m.respostaInclinacao(m.radianos(20f), cheio, zona, 1.6f, expo))
+    check(cedo > vinte) { "$cedo vs $vinte" }
+    println("PASS: lean rises from zero, stays flat at the start, and fills near 32 degrees")
+    println("TABLE " + listOf(1f, 3f, 5f, 10f, 20f, 30f).joinToString(" ") {
+        "${it.toInt()}deg=${"%.1f".format(em(it) * 100f)}%"
+    })
     zerar()
     val invertido = MapeamentoDeMovimento.Ajuste(false, 1f, 0f, 1f, 1f, false, true, 1f, 0f, 1f, true)
     m.aplicar(eixos, 0f, 0f, false, 1f, true, false, invertido)
     check(eixos[0].toInt() == -m.EIXO_MAX)
     println("PASS: tilt replaces left X, the stick overrides with hysteresis, left Y stays")
+
+    check(m.escalarEixo(1000, 1f).toInt() == 1000)
+    check(m.escalarEixo(-400, 1f).toInt() == -400)
+    check(m.escalarEixo(1000, 0.5f).toInt() == 500)
+    check(m.escalarEixo(-1000, 1.5f).toInt() == -1500)
+    check(m.escalarEixo(40, 0.25f).toInt() == 10)
+    check(m.escalarEixo(30000, 1.5f).toInt() == m.EIXO_MAX)
+    check(m.escalarEixo(-30000, 1.5f).toInt() == -m.EIXO_MAX)
+    zerar()
+    eixos[0] = 7000
+    eixos[1] = 2000
+    m.aplicar(eixos, 0f, 0f, false, 1f, true, false, tilt, 1.5f)
+    check(eixos[0].toInt() == m.EIXO_MAX) { eixos[0] }
+    check(eixos[1].toInt() == 3000) { eixos[1] }
+    zerar()
+    eixos[0] = 10000
+    eixos[1] = 2000
+    m.aplicar(eixos, 0f, 0f, false, 1f, true, false, tilt, 0.25f)
+    check(eixos[0].toInt() == 2500) { eixos[0] }
+    check(eixos[1].toInt() == 500) { eixos[1] }
+    zerar()
+    eixos[0] = 4000
+    eixos[1] = -800
+    m.aplicar(eixos, 0f, 0f, false, 0f, false, false, m.DESLIGADO, 0.5f)
+    check(eixos[0].toInt() == 2000 && eixos[1].toInt() == -400)
+    println("PASS: left-stick gain scales both axes, clamps, and does not move the tilt takeover")
 
     check(m.cimaNoZ(0.2f, 0.9f))
     check(!m.cimaNoZ(0.9f, 0.2f))

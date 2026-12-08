@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 
 /** Lancador nativo: categorias compactas e uma pagina de ajustes por vez.
@@ -302,6 +303,13 @@ class LauncherActivity: Activity()
 			prefs.tiltSensitivity = (prefs.tiltSensitivity + 1) % 5
 			Log.i(TAG, "Tilt sensitivity: ${StreamQualityPrefs.TILT_SENS_NAMES[prefs.tiltSensitivity]}")
 		})
+		coluna.addView(linha("Tilt curve",
+				{ nome(StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]) }, { tiltCurveHint() },
+				degraus = { StreamQualityPrefs.TILT_CURVE_NAMES.size to prefs.tiltCurve },
+				anterior = { prefs.tiltCurve = (prefs.tiltCurve + 2) % 3 }) {
+			prefs.tiltCurve = (prefs.tiltCurve + 1) % 3
+			Log.i(TAG, "Tilt curve: ${StreamQualityPrefs.TILT_CURVE_NAMES[prefs.tiltCurve]}")
+		})
 		coluna.addView(linha("Tilt deadzone",
 				{ nome(StreamQualityPrefs.TILT_DEAD_NAMES[prefs.tiltDeadzone]) }, { tiltDeadzoneHint() },
 				degraus = { StreamQualityPrefs.TILT_DEAD_NAMES.size to prefs.tiltDeadzone },
@@ -329,6 +337,7 @@ class LauncherActivity: Activity()
 			prefs.tiltInvert = !prefs.tiltInvert
 			Log.i(TAG, "Invert tilt: ${prefs.tiltInvert}")
 		})
+		coluna.addView(controleStick())
 		coluna.addView(linha("Spatial audio",
 				{ if(currentMode() == DisplayMode.WINDOW) "Head-locked" else nome(StreamQualityPrefs.SPATIAL_NAMES[prefs.spatialAudio]) },
 				{ audioHint() }, editavel = { currentMode() == DisplayMode.IMMERSIVE },
@@ -787,6 +796,107 @@ class LauncherActivity: Activity()
 		return fila
 	}
 
+	/**
+	 * Trilho de verdade para o analogico esquerdo: 25% a 150%, de 5 em 5.
+	 * O direcional horizontal mexe nele; arrastar o trilho tambem.
+	 */
+	private fun controleStick(): View
+	{
+		val passos = (StreamQualityPrefs.LEFT_STICK_MAX - StreamQualityPrefs.LEFT_STICK_MIN) /
+				StreamQualityPrefs.LEFT_STICK_STEP
+		val texto = TextView(this).apply {
+			text = "Left stick"
+			setTextColor(Estilo.TEXTO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+		}
+		val valorView = TextView(this).apply {
+			setTextColor(Estilo.AZUL_CLARO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			typeface = Estilo.MEDIA
+			gravity = Gravity.END
+		}
+		val barra = SeekBar(this).apply {
+			max = passos
+			isFocusable = false
+			splitTrack = false
+			progressTintList = android.content.res.ColorStateList.valueOf(Estilo.AZUL_CLARO)
+			thumbTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+			progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+					android.graphics.Color.argb(70, 255, 255, 255))
+			layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+			setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener
+			{
+				override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean)
+				{
+					if(!fromUser)
+						return
+					val pct = StreamQualityPrefs.LEFT_STICK_MIN +
+							progress * StreamQualityPrefs.LEFT_STICK_STEP
+					if(pct == prefs.leftStickPercent)
+						return
+					prefs.leftStickPercent = pct
+					Log.i(TAG, "Left stick: $pct%")
+					atualizar()
+				}
+				override fun onStartTrackingTouch(bar: SeekBar) {}
+				override fun onStopTrackingTouch(bar: SeekBar) {}
+			})
+		}
+		val explicacao = Estilo.apoio(this, "").apply {
+			setPadding(0, dp(10), 0, 0)
+			visibility = View.GONE
+		}
+		val fila = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(18), dp(14), dp(18), dp(14))
+			background = Estilo.tocavel(context)
+			isFocusable = true
+			isClickable = true
+			addView(LinearLayout(context).apply {
+				orientation = LinearLayout.HORIZONTAL
+				gravity = Gravity.CENTER_VERTICAL
+				addView(texto)
+				addView(valorView)
+			})
+			addView(barra)
+			addView(explicacao)
+			layoutParams = Estilo.margem(context, 0, 8)
+			setOnFocusChangeListener { _, focused ->
+				explicacao.text = leftStickHint()
+				explicacao.visibility = if(focused) View.VISIBLE else View.GONE
+			}
+			setOnKeyListener { _, keyCode, event ->
+				if(event.action != KeyEvent.ACTION_DOWN)
+					return@setOnKeyListener false
+				val dir = when(keyCode)
+				{
+					KeyEvent.KEYCODE_DPAD_LEFT -> -1
+					KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+					else -> 0
+				}
+				if(dir == 0)
+					return@setOnKeyListener false
+				prefs.leftStickPercent = prefs.leftStickPercent + dir * StreamQualityPrefs.LEFT_STICK_STEP
+				Log.i(TAG, "Left stick: ${prefs.leftStickPercent}%")
+				atualizar()
+				explicacao.text = leftStickHint()
+				true
+			}
+		}
+		atualizacoes += {
+			val pct = prefs.leftStickPercent
+			valorView.text = "$pct%"
+			fila.contentDescription = "Left stick: $pct%"
+			val progresso = (pct - StreamQualityPrefs.LEFT_STICK_MIN) / StreamQualityPrefs.LEFT_STICK_STEP
+			if(barra.progress != progresso)
+				barra.progress = progresso
+			if(explicacao.visibility == View.VISIBLE)
+				explicacao.text = leftStickHint()
+		}
+		return fila
+	}
+
 	/** Os pontinhos da posição: o mesmo desenho do painel dentro do jogo. */
 	private class Degraus(context: Context): View(context)
 	{
@@ -1094,14 +1204,27 @@ class LauncherActivity: Activity()
 				.plus("on. The pose you are holding when it turns on is straight ahead. Immersive only.")
 
 	private fun tiltSensitivityHint() =
-		"How quickly a lean fills the steer. Medium, the default, is a light motorcycle: "
-				.plus("a small roll already turns.")
+		"How far a lean goes before the steer is full. Medium, the default, fills the stick "
+				.plus("at the full-tilt angle. Sharp fills it sooner. Gentle asks for a deeper lean.")
+
+	private fun tiltCurveHint() =
+		"The shape from straight to full lock. Gentle, the default, stays light for the first "
+				.plus("degrees and firms up as you lean further. Linear rises evenly. Very gentle "
+						+ "stays lighter for longer. Triangle cycles this in the motion page.")
 
 	private fun tiltDeadzoneHint() =
 		"Roll that still counts as straight. The edge is gradual. Normal is under a degree."
 
 	private fun tiltRangeHint() =
-		"How far you roll the controller for a full steer. Medium, the default, is about 14 degrees."
+		"How far you roll the controller for a full steer, at medium sensitivity. "
+				.plus("Medium, the default, is about 32 degrees.")
+
+	private fun leftStickHint() =
+		"Scales the physical left thumbstick, both axes, from 25% to 150%. 100%, the default, "
+				.plus("is unchanged. It does not add a deadzone. Tilt steering still replaces the "
+						+ "horizontal axis until you push the stick past a short travel; that push "
+						+ "is measured before this scale, and the stick you then send is scaled. "
+						+ "Up and down are always scaled. In the motion page, the right stick moves this.")
 
 	private fun tiltSmoothingHint() =
 		"How much the roll is calmed. Light, the default, stays quick. Off is the raw tilt, "

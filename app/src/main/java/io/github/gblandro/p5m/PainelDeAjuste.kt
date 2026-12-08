@@ -48,6 +48,8 @@ object PainelDeAjuste
 		data class Degraus(val total: Int, val atual: Int): Extra()
 		data class Etiqueta(val texto: String, val estado: Estado): Extra()
 		data class Chave(val ligada: Boolean): Extra()
+		/** Trilho de 0 a 1. Serve a um ajuste fino, nao a um ciclo de nomes. */
+		data class Barra(val fracao: Float): Extra()
 	}
 
 	enum class Estado { BOM, ATENCAO, RUIM }
@@ -241,6 +243,7 @@ object PainelDeAjuste
 			is Extra.Degraus -> degraus(canvas, x1, y, e.total, e.atual)
 			is Extra.Etiqueta -> etiqueta(canvas, x1, y, e.texto, cor(e.estado))
 			is Extra.Chave -> chave(canvas, x1, y, e.ligada)
+			is Extra.Barra -> barra(canvas, x1, y, e.fracao)
 			Extra.Nada -> {}
 		}
 	}
@@ -250,6 +253,7 @@ object PainelDeAjuste
 		is Extra.Degraus -> e.total * 11f + (e.total - 1) * 7f
 		is Extra.Etiqueta -> Paint().apply { textSize = 18f }.measureText(e.texto) + 20f
 		is Extra.Chave -> 56f
+		is Extra.Barra -> 112f
 		Extra.Nada -> 0f
 	}
 
@@ -391,6 +395,22 @@ object PainelDeAjuste
 		canvas.drawRoundRect(RectF(xDireita - largura, y + 36f, xDireita, y + 66f), 15f, 15f,
 				Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(51, Color.red(cor), Color.green(cor), Color.blue(cor)) })
 		canvas.drawText(texto, xDireita - largura / 2f, y + 57f, p)
+	}
+
+	private fun barra(canvas: Canvas, xDireita: Float, y: Float, fracao: Float)
+	{
+		val largura = 108f
+		val esquerda = xDireita - largura
+		val trilho = RectF(esquerda, y + 46f, xDireita, y + 62f)
+		canvas.drawRoundRect(trilho, 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = Color.argb(46, 255, 255, 255)
+		})
+		val cheio = fracao.coerceIn(0f, 1f)
+		if(cheio > 0.01f)
+		{
+			canvas.drawRoundRect(RectF(esquerda, trilho.top, esquerda + largura * cheio, trilho.bottom),
+					8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DESTAQUE })
+		}
 	}
 
 	private fun chave(canvas: Canvas, xDireita: Float, y: Float, ligada: Boolean)
