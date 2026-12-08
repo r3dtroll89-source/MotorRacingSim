@@ -67,6 +67,10 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	 */
 	@Volatile var inclinacaoAtiva = false
 	@Volatile var suavizacaoMs = 40f
+	/** Guinada em volta da gravidade, em vez da rolagem. Quem escreve e a principal. */
+	@Volatile var rotacaoAtiva = false
+	/** Teto da integral, em radianos. Zero nao corta. */
+	@Volatile var tetoGuinadaRad = 0f
 	@Volatile var rolagemPublicada = 0f
 	@Volatile var rolagemValida = false
 	@Volatile var diagGraus = 0f
@@ -85,6 +89,8 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			return "no sensor"
 		if(!rolagemValida)
 			return "waiting"
+		if(rotacaoAtiva)
+			return "%.0f° yaw".format(diagGraus)
 		val nome = "XYZ"
 		val c = diagCima
 		val l = diagLateral
@@ -135,6 +141,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	private var ultimoRollUs = 0L
 	private var amostrasReto = 0
 	private var somaReto = 0f
+	private val guinada = MapeamentoDeMovimento.GuinadaEstado()
+	private var ultimoGyroUs = 0L
+	private var gravidadePronta = false
 
 	// Para o diario.
 	@Volatile private var amostrasGiro = 0
@@ -285,6 +294,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			escolherCima = true
 			amostrasReto = 0
 			somaReto = 0f
+			guinada.reiniciar()
+			ultimoGyroUs = 0L
+			suave = 0f
 			rolagemValida = false
 			rolagemPublicada = 0f
 			diagGraus = 0f
@@ -300,15 +312,36 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 			escolherCima = true
 			amostrasReto = 0
 			somaReto = 0f
+			guinada.reiniciar()
+			ultimoGyroUs = 0L
+			suave = 0f
 			rolagemValida = false
 			rolagemPublicada = 0f
 			diagGraus = 0f
 		}
 	}
 
-	fun definirInclinacao(ativa: Boolean, tauMs: Float)
+	fun definirInclinacao(ativa: Boolean, tauMs: Float, rotacao: Boolean = false, tetoRad: Float = 0f)
 	{
 		suavizacaoMs = tauMs
+		tetoGuinadaRad = tetoRad
+		val mudouEixo = rotacao != rotacaoAtiva
+		if(mudouEixo)
+		{
+			synchronized(trava)
+			{
+				guinada.reiniciar()
+				ultimoGyroUs = 0L
+				suave = 0f
+				escolherCima = true
+				amostrasReto = 0
+				somaReto = 0f
+				rolagemValida = false
+				rolagemPublicada = 0f
+				diagGraus = 0f
+			}
+		}
+		rotacaoAtiva = rotacao
 		val ligarAgora = ativa && !inclinacaoAtiva
 		inclinacaoAtiva = ativa
 		// O giroscopio para o console pode estar desligado. A rolagem precisa
@@ -371,8 +404,9 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 						realX = gravidade[0]
 						realY = gravidade[1]
 						realZ = gravidade[2]
+						gravidadePronta = true
 					}
-					if(querRolagem && gOk)
+					if(querRolagem && gOk && !rotacaoAtiva)
 						notaEixo = atualizarRolagem(gravidade, microssegundos)
 					if(querFiltro)
 					{
@@ -392,13 +426,13 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 				Sensor.TYPE_GYROSCOPE ->
 				{
 					amostrasGiro++
+					gx = v[0]
+					gy = v[1]
+					gz = v[2]
+					if(querRolagem && rotacaoAtiva)
+						notaEixo = integrarGuinada(microssegundos)
 					if(querFiltro)
-					{
-						gx = v[0]
-						gy = v[1]
-						gz = v[2]
 						orientacao.atualizar(gx, gy, gz, ax, ay, az, microssegundos)
-					}
 					true
 				}
 				else -> false
@@ -440,6 +474,30 @@ class MovimentoDualSense(private val context: Context, private val input: Stream
 	}
 
 	override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {}
+
+	/**
+	 * Chamado com [trava] segurada, na amostra do giroscopio, com a rotacao ligada.
+	 * A gravidade mais recente diz qual eixo e o de cima.
+	 */
+	private fun integrarGuinada(us: Long): String?
+	{
+		if(!gravidadePronta)
+			return null
+		val dt = if(ultimoGyroUs == 0L) 0f
+			else ((us - ultimoGyroUs).coerceIn(0L, 50_000L)) / 1_000_000f
+		ultimoGyroUs = us
+		val modulo = sqrt(gx * gx + gy * gy + gz * gz)
+		val taxa = MapeamentoDeMovimento.taxaGuinada(gx, gy, gz, realX, realY, realZ)
+		val ang = guinada.atualizar(taxa, modulo, dt, tetoGuinadaRad)
+		val publicado = if(suavizacaoMs <= 0f || dt <= 0f) ang
+			else MapeamentoDeMovimento.suavizar(suave, ang,
+					MapeamentoDeMovimento.alfa(dt, suavizacaoMs)).also { suave = it }
+		val primeira = !rolagemValida
+		publicarRolagem(publicado)
+		return if(primeira)
+			"Steering: rotation, yaw around gravity, this pose is straight ahead"
+		else null
+	}
 
 	/**
 	 * Chamado com [trava] segurada, so na amostra do acelerometro.

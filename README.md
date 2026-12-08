@@ -146,24 +146,25 @@ you look away from the middle. Cross recenters the screen. With the motion
 page open, the Head line shows your yaw and pitch and the right-stick percent
 that would be sent.
 
-**Tilt steering** uses the DualSense roll in place of the left stick's
-horizontal axis. It does not need Motion controls to be on. The default curve
-is Handlebar: about one degree of faded deadzone, a nearly even rise, and
-full steer at about 45 degrees, so the controller feels like the bar of a
-bike. A held angle stays steady, and a quick throw takes a moment to reach
-full lock. Linear, Gentle and Very gentle are still there. Gentle is the
-older shape, light at first and firm near the end, with full steer at about
-32 degrees on the same range step. Up and down stay on the stick. If the
-tilt is idle, the stick still steers. Push the stick sideways, past a short
-travel, and the stick takes over until you let it back. That travel is the
-physical stick, before Left stick scaling. Turning the mode on takes the
-pose you are holding as straight ahead. Cross does that again, and so does
-a motion reset from the game. While the motion page is open it shows the
-roll angle and the stick percent.
+**Steering** uses the DualSense in place of the left stick's horizontal
+axis. It does not need Motion controls to be on. The default is a twist
+around vertical, like turning motorcycle handlebars: the gyroscope is
+integrated around gravity, full lock is about 32 degrees of wrist rotation,
+and the curve is Handlebar (about one degree of faded deadzone, a nearly
+even rise, a held angle that stays steady, and a moment to reach full lock).
+Options on the motion page, or Steer with in the launcher, switches to Tilt,
+which is a lean to the side. On Handlebar a lean fills the stick at about
+45 degrees. Linear, Gentle and Very gentle are still there. Up and down stay
+on the stick. If the steering is idle, the stick still steers. Push the stick
+sideways, past a short travel, and the stick takes over until you let it
+back. That travel is the physical stick, before Left stick scaling. Turning
+the mode on takes the pose you are holding as straight ahead. Cross does
+that again, and so does a motion reset from the game. While the motion page
+is open it shows the angle and the stick percent.
 
 **Left stick** scales the physical left thumbstick, both ways, from 25% to
 150% in steps of 5. 100% leaves it alone. It does not add a deadzone. With
-tilt steering on, the lean still owns the horizontal axis until your thumb
+steering on, the controller still owns the horizontal axis until your thumb
 pushes past that short travel; the value the stick then sends is the scaled
 one, and up/down are scaled the whole time. The tilt curve itself is not
 multiplied by this slider.
@@ -171,7 +172,8 @@ multiplied by this slider.
 Open Screen settings with the usual chord, then press L3 by itself for the
 motion page: head camera, look sensitivity, look feel, tilt sensitivity, the
 tilt curve (Triangle: Handlebar, Linear, Gentle, Very gentle), how far a full steer is,
-the tilt switch, and the left-stick slider (right stick, left and right).
+steering on or off, Steer with (Options: Rotation or Tilt), and the left-stick slider
+(right stick, left and right).
 L1 and R1 change look feel. L3 again returns to the screen page. Look range,
 look deadzone, invert look, tilt deadzone, smoothing and tilt invert are in
 the launcher under Controller, next to the same switches and the left-stick

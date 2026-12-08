@@ -84,6 +84,19 @@ object MapeamentoDeMovimento
 		return MANOPLA_CORTE_HZ / MANOPLA_ESCALA_SUAVE[i]
 	}
 
+	/**
+	 * Guinada em volta da gravidade. O giroscopio nao tem um norte, entao o
+	 * angulo e a integral da taxa. O vies se mede com o controle parado. O
+	 * vazamento so puxa para o reto quando o angulo ja esta perto do centro:
+	 * uma curva segurada nao desfaz. O teto corta o que passa do curso cheio,
+	 * para um giro a mais nao virar um desvio escondido na volta.
+	 */
+	const val GUINADA_PARADO = 0.05f
+	const val GUINADA_BIAS_S = 0.35f
+	const val GUINADA_BIAS_TAU_MS = 3000f
+	const val GUINADA_VAZAMENTO_MS = 8000f
+	const val GUINADA_VAZAMENTO_GRAUS = 5f
+
 	class Ajuste(
 		val cabeca: Boolean,
 		val sensCabeca: Float,
@@ -157,6 +170,22 @@ object MapeamentoDeMovimento
 	 */
 	fun rolagem(ax: Float, ay: Float, az: Float, cimaNoZ: Boolean): Float =
 		if(cimaNoZ) atan2(-ax, az) else atan2(-ax, ay)
+
+	/**
+	 * Taxa de guinada em rad/s, em volta do vetor de gravidade (ax, ay, az),
+	 * que aponta para cima. Positiva quando o controle gira no sentido do
+	 * relogio visto de cima: o lado direito vai para longe, como torcer o
+	 * guidao para a direita. Giro de arfagem ou de rolagem, perpendicular
+	 * a esse vetor, da zero.
+	 */
+	fun taxaGuinada(gx: Float, gy: Float, gz: Float, ax: Float, ay: Float, az: Float): Float
+	{
+		val m2 = ax * ax + ay * ay + az * az
+		if(m2 < 0.04f)
+			return 0f
+		val inv = 1f / sqrt(m2)
+		return -(gx * ax + gy * ay + gz * az) * inv
+	}
 
 	/**
 	 * Acelerometro em g, ou null se a amostra nao e gravidade parada.
@@ -638,6 +667,72 @@ object MapeamentoDeMovimento
 			val corte = a.corteMinHz + a.betaEuro * vel
 			xEuro += (cru - xEuro) * alfaHz(dt, corte)
 			return xEuro
+		}
+	}
+
+	/**
+	 * Integral da guinada. Nada aloca. O vies fica entre um [reiniciar] e
+	 * outro: recentrar zera o angulo, nao o que o giroscopio mede parado.
+	 */
+	class GuinadaEstado
+	{
+		var angulo = 0f
+			private set
+		var bias = 0f
+			private set
+		private var somaBias = 0f
+		private var pesoBias = 0f
+		var biasPronto = false
+			private set
+
+		/** O angulo volta a zero. O vies medido continua valendo. */
+		fun reiniciar()
+		{
+			angulo = 0f
+		}
+
+		/**
+		 * [taxa] ja tem o sinal de [taxaGuinada], em rad/s. [moduloGiro] e o
+		 * tamanho do giroscopio, tambem em rad/s. [tetoRad] corta o angulo;
+		 * zero nao corta.
+		 */
+		fun atualizar(taxa: Float, moduloGiro: Float, dt: Float, tetoRad: Float): Float
+		{
+			val passo = when
+			{
+				dt < 0f -> 0f
+				dt > 0.05f -> 0.05f
+				else -> dt
+			}
+			val parado = moduloGiro < GUINADA_PARADO
+			if(parado && passo > 0f)
+			{
+				if(!biasPronto)
+				{
+					somaBias += taxa * passo
+					pesoBias += passo
+					if(pesoBias >= GUINADA_BIAS_S)
+					{
+						bias = somaBias / pesoBias
+						biasPronto = true
+					}
+				}
+				else
+					bias = suavizar(bias, taxa, alfa(passo, GUINADA_BIAS_TAU_MS))
+			}
+			else if(!parado && !biasPronto)
+			{
+				somaBias = 0f
+				pesoBias = 0f
+			}
+			if(passo > 0f)
+				angulo += (taxa - bias) * passo
+			if(tetoRad > 0.001f)
+				angulo = angulo.coerceIn(-tetoRad, tetoRad)
+			val janela = radianos(GUINADA_VAZAMENTO_GRAUS)
+			if(parado && biasPronto && abs(angulo) < janela && passo > 0f)
+				angulo = suavizar(angulo, 0f, alfa(passo, GUINADA_VAZAMENTO_MS))
+			return angulo
 		}
 	}
 
