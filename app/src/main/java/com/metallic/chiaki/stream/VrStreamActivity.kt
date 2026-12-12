@@ -51,6 +51,8 @@ import io.github.gblandro.p5m.DualSenseHid
 import io.github.gblandro.p5m.EspelhoDualSense
 import io.github.gblandro.p5m.ForcaGatilhos
 import io.github.gblandro.p5m.MapeamentoDeMovimento
+import io.github.gblandro.p5m.MapeamentoDeVolante
+import io.github.gblandro.p5m.VolanteG29
 import io.github.gblandro.p5m.MovimentoDualSense
 import io.github.gblandro.p5m.PainelDeAjuste
 import io.github.gblandro.p5m.TecladoPin
@@ -286,10 +288,14 @@ class VrStreamActivity: ComponentActivity()
 	private var fisLY: Short = 0
 	private var fisRX: Short = 0
 	private var fisRY: Short = 0
+	private var fisL2: UByte = 0u
+	private var fisR2: UByte = 0u
 	private var envLX: Short = 0
 	private var envLY: Short = 0
 	private var envRX: Short = 0
 	private var envRY: Short = 0
+	private var envL2: UByte = 0u
+	private var envR2: UByte = 0u
 	// O que o pulso calculou por ultimo, mesmo com o painel aberto (ai o jogo
 	// nao recebe). O medidor le isto.
 	private var prevLX: Short = 0
@@ -505,6 +511,8 @@ class VrStreamActivity: ComponentActivity()
 	private var hatX = 0
 	private var eixoStickDir = 0
 	private var eixoStickMs = 0L
+	private var eixoRangeDir = 0
+	private var eixoRangeMs = 0L
 	private var hatY = 0
 	private var thumbLDown = false
 	private var thumbRDown = false
@@ -949,10 +957,48 @@ class VrStreamActivity: ComponentActivity()
 		)
 	}
 
+	private var soltarVolante: (() -> Unit)? = null
+
+	private fun republicarVolante()
+	{
+		if(encerrando || tecladoPin != null)
+			return
+		if(adjustMode)
+		{
+			if(paginaMovimento)
+				renderHud()
+			return
+		}
+		val destino = session ?: return
+		portador.leftX = fisLX
+		portador.leftY = fisLY
+		portador.rightX = fisRX
+		portador.rightY = fisRY
+		portador.l2State = fisL2
+		portador.r2State = fisR2
+		if(ajusteMovimento.ativo)
+			aplicarSobreposicao(portador)
+		else
+		{
+			portador.leftX = MapeamentoDeMovimento.escalarEixo(fisLX, ganhoStick)
+			portador.leftY = MapeamentoDeMovimento.escalarEixo(fisLY, ganhoStick)
+		}
+		aplicarVolante(portador)
+		if(portador.leftX == envLX && portador.leftY == envLY &&
+				portador.l2State == envL2 && portador.r2State == envR2)
+			return
+		destino.setControllerState(portador)
+		lembrarEixosEnviados()
+	}
+
 	override fun onResume()
 	{
 		super.onResume()
 		trace("Lifecycle: onResume")
+		soltarVolante?.invoke()
+		val v = (application as? P5MApp)?.volante
+		v?.definirAlcance(qualityPrefs.wheelRange)
+		soltarVolante = v?.observar { republicarVolante() }
 		xr?.start()
 		microfone?.retomar()
 		espelho?.retomar()
@@ -1017,6 +1063,8 @@ class VrStreamActivity: ComponentActivity()
 
 	override fun onDestroy()
 	{
+		soltarVolante?.invoke()
+		soltarVolante = null
 		resetGamepadGestures()
 		super.onDestroy()
 		trace("Lifecycle: onDestroy (isFinishing=$isFinishing)")
@@ -1233,12 +1281,16 @@ class VrStreamActivity: ComponentActivity()
 				portador.leftY = fisLY
 				portador.rightX = fisRX
 				portador.rightY = fisRY
+				portador.l2State = fisL2
+				portador.r2State = fisR2
 				aplicarSobreposicao(portador)
 				// O painel aberto nao manda o eixo ao jogo (ele foi solto ao
 				// abrir), mas o calculo continua: o medidor da pagina de
 				// movimento mostra o angulo e o analogico que sairiam.
+				aplicarVolante(portador)
 				if(!adjustMode && (portador.leftX != envLX || portador.leftY != envLY ||
-						portador.rightX != envRX || portador.rightY != envRY))
+						portador.rightX != envRX || portador.rightY != envRY ||
+						portador.l2State != envL2 || portador.r2State != envR2))
 				{
 					session?.setControllerState(portador)
 					lembrarEixosEnviados()
@@ -1268,22 +1320,22 @@ class VrStreamActivity: ComponentActivity()
 			{
 				portador.leftX = MapeamentoDeMovimento.escalarEixo(portador.leftX, ganhoStick)
 				portador.leftY = MapeamentoDeMovimento.escalarEixo(portador.leftY, ganhoStick)
+				aplicarVolante(portador)
 				destino.setControllerState(portador)
 				lembrarEixosEnviados()
 				logControllerState(portador)
 			}
 			else
 			{
-				destino.setControllerState(state)
-				envLX = state.leftX
-				envLY = state.leftY
-				envRX = state.rightX
-				envRY = state.rightY
-				logControllerState(state)
+				aplicarVolante(portador)
+				destino.setControllerState(portador)
+				lembrarEixosEnviados()
+				logControllerState(portador)
 			}
 			return
 		}
 		aplicarSobreposicao(portador)
+		aplicarVolante(portador)
 		destino.setControllerState(portador)
 		lembrarEixosEnviados()
 		logControllerState(portador)
@@ -1313,6 +1365,8 @@ class VrStreamActivity: ComponentActivity()
 		fisLY = de.leftY
 		fisRX = de.rightX
 		fisRY = de.rightY
+		fisL2 = de.l2State
+		fisR2 = de.r2State
 	}
 
 	private fun lembrarEixosEnviados()
@@ -1321,6 +1375,21 @@ class VrStreamActivity: ComponentActivity()
 		envLY = portador.leftY
 		envRX = portador.rightX
 		envRY = portador.rightY
+		envL2 = portador.l2State
+		envR2 = portador.r2State
+	}
+
+	/** O volante e os pedais entram por cima do DualSense, so quando saem do neutro. */
+	private fun aplicarVolante(estado: ControllerState)
+	{
+		val v = (application as? P5MApp)?.volante ?: return
+		if(v.ligacao != VolanteG29.Ligacao.NATIVO)
+			return
+		val m = MapeamentoDeVolante.mesclar(estado.leftX, estado.l2State.toInt() and 0xff,
+				estado.r2State.toInt() and 0xff, v.leitura, qualityPrefs.wheelRange, v.faixaAplicada)
+		estado.leftX = m.x
+		estado.l2State = m.l2.toUByte()
+		estado.r2State = m.r2.toUByte()
 	}
 
 	private fun aplicarSobreposicao(estado: ControllerState)
@@ -1377,6 +1446,9 @@ class VrStreamActivity: ComponentActivity()
 		portador.leftY = MapeamentoDeMovimento.escalarEixo(fisLY, ganhoStick)
 		portador.rightX = fisRX
 		portador.rightY = fisRY
+		portador.l2State = fisL2
+		portador.r2State = fisR2
+		aplicarVolante(portador)
 		destino.setControllerState(portador)
 		lembrarEixosEnviados()
 	}
@@ -1485,9 +1557,14 @@ class VrStreamActivity: ComponentActivity()
 			px = (m.diagGraus / faixa).coerceIn(-1.2f, 1.2f)
 			py = assistenciaEstado.fracao()
 		}
-		PainelDeAjuste.desenharCurva(canvas, android.graphics.RectF(x0, 168f, x1, 430f),
+		PainelDeAjuste.desenharCurva(canvas, android.graphics.RectF(x0, 168f, x1, 390f),
 				amostrasCurva, forca, px, py,
 				"-${faixa.toInt()}°", "+${faixa.toInt()}°", "±${(forca * 100f).toInt()}%")
+		canvas.drawText((application as? P5MApp)?.volante?.texto() ?: "G29 not connected",
+				x0, 418f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+					color = android.graphics.Color.rgb(142, 152, 173)
+					textSize = 18f
+				})
 	}
 
 	/** Valor da linha da ajuda: desligada, ou o angulo e o que ela soma. */
@@ -1549,9 +1626,6 @@ class VrStreamActivity: ComponentActivity()
 			KeyEvent.KEYCODE_BUTTON_Y ->
 				qualityPrefs.assistSoft = (qualityPrefs.assistSoft + 1) %
 						StreamQualityPrefs.ASSIST_SOFT_NAMES.size
-			KeyEvent.KEYCODE_BUTTON_START ->
-				qualityPrefs.assistDead = (qualityPrefs.assistDead + 1) %
-						StreamQualityPrefs.ASSIST_DEAD_NAMES.size
 			KeyEvent.KEYCODE_BUTTON_THUMBR ->
 				qualityPrefs.assistSmooth = (qualityPrefs.assistSmooth + 1) %
 						StreamQualityPrefs.ASSIST_SMOOTH_NAMES.size
@@ -1960,6 +2034,7 @@ class VrStreamActivity: ComponentActivity()
 				}
 			}
 			val eixo = event.getAxisValue(MotionEvent.AXIS_Z)
+			val eixoY = event.getAxisValue(MotionEvent.AXIS_RZ)
 			val dir = when
 			{
 				eixo > 0.55f -> 1
@@ -1981,6 +2056,29 @@ class VrStreamActivity: ComponentActivity()
 					ultimoAjuste = TECLA_STICK_ESQ
 					mudou = true
 					Log.i(TAG, "Left stick: ${qualityPrefs.leftStickPercent}%")
+				}
+			}
+			val dirFaixa = when
+			{
+				// RZ negativo e o stick para cima, o mesmo sentido do HAT_Y.
+				eixoY < -0.55f -> 1
+				eixoY > 0.55f -> -1
+				else -> 0
+			}
+			if(dirFaixa == 0)
+				eixoRangeDir = 0
+			else if(dirFaixa != eixoRangeDir || agora - eixoRangeMs >= 140L)
+			{
+				eixoRangeDir = dirFaixa
+				eixoRangeMs = agora
+				val antes = qualityPrefs.wheelRange
+				qualityPrefs.wheelRange = antes + dirFaixa * StreamQualityPrefs.WHEEL_STEP
+				if(qualityPrefs.wheelRange != antes)
+				{
+					(application as? P5MApp)?.volante?.definirAlcance(qualityPrefs.wheelRange)
+					ultimoAjuste = TECLA_STICK_ESQ
+					mudou = true
+					Log.i(TAG, "Wheel range: ${qualityPrefs.wheelRange}")
 				}
 			}
 			if(y != hatY)
@@ -2916,11 +3014,10 @@ class VrStreamActivity: ComponentActivity()
 						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_SOFT_NAMES.size,
 								qualityPrefs.assistSoft),
 						r(KeyEvent.KEYCODE_BUTTON_Y)),
-				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("Options"), "Deadzone",
-						nomeDegrau(StreamQualityPrefs.ASSIST_DEAD_NAMES[qualityPrefs.assistDead]),
-						PainelDeAjuste.Extra.Degraus(StreamQualityPrefs.ASSIST_DEAD_NAMES.size,
-								qualityPrefs.assistDead),
-						r(KeyEvent.KEYCODE_BUTTON_START)),
+				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("R up"), "Wheel range",
+						"${qualityPrefs.wheelRange}°",
+						PainelDeAjuste.Extra.Barra(StreamQualityPrefs.fracaoWheel(qualityPrefs.wheelRange)),
+						r(TECLA_STICK_ESQ)),
 				PainelDeAjuste.Linha(PainelDeAjuste.Botao.Nome("R stick"), "Left stick",
 						"${qualityPrefs.leftStickPercent}%",
 						PainelDeAjuste.Extra.Barra(StreamQualityPrefs.fracaoLeftStick(qualityPrefs.leftStickPercent)),

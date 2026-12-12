@@ -523,6 +523,15 @@ class StreamQualityPrefs(context: Context)
 	val leftStickGain: Float
 		get() = leftStickPercent / 100f
 
+	/**
+	 * Curso do volante, em graus, que enche o X esquerdo. 270 e meia volta
+	 * util: 135 para cada lado. O hardware do G29 recebe o mesmo numero
+	 * quando o comando existe; o software corta de qualquer jeito.
+	 */
+	var wheelRange: Int
+		get() = snapWheel(prefs.getInt(KEY_WHEEL_RANGE, WHEEL_DEFAULT))
+		set(value) { prefs.edit().putInt(KEY_WHEEL_RANGE, snapWheel(value)).apply() }
+
 	/** O microfone do Quest vai para o console (chat de voz). Desligado de início. */
 	var microphone: Boolean
 		get() = prefs.getBoolean(KEY_MICROPHONE, false)
@@ -654,6 +663,7 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_STICK_CURVE = "stick-curve"
 		private const val KEY_TILT_INVERT = "tilt-invert"
 		private const val KEY_LEFT_STICK = "left-stick-percent"
+		private const val KEY_WHEEL_RANGE = "g29-range"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
 		const val RUMBLE_CLASSICO = 0
@@ -863,5 +873,20 @@ class StreamQualityPrefs(context: Context)
 		fun fracaoLeftStick(percent: Int): Float =
 			(snapLeftStick(percent) - LEFT_STICK_MIN).toFloat() /
 					(LEFT_STICK_MAX - LEFT_STICK_MIN)
+
+		const val WHEEL_MIN = 180
+		const val WHEEL_MAX = 900
+		const val WHEEL_STEP = 30
+		const val WHEEL_DEFAULT = 270
+
+		fun snapWheel(valor: Int): Int
+		{
+			val preso = valor.coerceIn(WHEEL_MIN, WHEEL_MAX)
+			val passos = Math.round((preso - WHEEL_MIN) / WHEEL_STEP.toFloat())
+			return (WHEEL_MIN + passos * WHEEL_STEP).coerceIn(WHEEL_MIN, WHEEL_MAX)
+		}
+
+		fun fracaoWheel(graus: Int): Float =
+			(snapWheel(graus) - WHEEL_MIN).toFloat() / (WHEEL_MAX - WHEEL_MIN)
 	}
 }

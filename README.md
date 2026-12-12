@@ -164,13 +164,27 @@ the sideways axis before this scale.
 
 Open Screen settings with the usual chord, then press L3 by itself for the
 motion page: head camera, look sensitivity, look feel, tilt assist, how strong
-it is, how far a full lean is, the curve softness (Triangle), the deadzone
-(Options), smoothing (R3), the left-stick slider (right stick), and a live
-graph of the curve. Cross recenters.
+it is, how far a full lean is, the curve softness (Triangle), the G29 steering
+range (right stick up and down), smoothing (R3), the left-stick slider (right
+stick left and right), and a live graph of the curve with the G29 status under
+it. Cross recenters.
 L1 and R1 change look feel. L3 again returns to the screen page. Look range,
 look deadzone, invert look, tilt deadzone, smoothing and tilt invert are in
-the launcher under Controller, next to the same switches and the left-stick
-slider.
+the launcher under Controller, next to the same switches, the steering-range
+slider and the left-stick slider.
+
+**Logitech G29.** Set the switch on top of the wheel to PS3, connect the
+wheel's power supply, and plug a USB-A to USB-C cable into the headset. The
+app asks for USB permission the first time. The wheel steers the left stick
+sideways and the pedals are the triggers: gas is R2, brake is L2. A centered
+wheel and released pedals leave the DualSense in charge, so you can walk
+with the controller and drive with the wheel without switching modes. The
+steering range defaults to 270 degrees (135 each way for a full lock) and
+runs from 180 to 900. The wheel's own stop follows that range, and a light
+autocenter spring is turned on. The PS4 position is detected and not used;
+flip the switch to PS3. The status line in the Controller section and on the
+motion graph shows whether the wheel is connected, waiting for permission,
+or asking for the PS3 switch, plus the live angle and pedal percent.
 
 To **end the session**, open that panel and hold Circle for a second. Closing
 the app from the system menu works too, but it kills the process without

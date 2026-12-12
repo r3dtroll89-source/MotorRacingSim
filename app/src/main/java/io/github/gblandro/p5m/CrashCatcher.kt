@@ -24,6 +24,8 @@ import java.util.Locale
  */
 class P5MApp: Application()
 {
+	lateinit var volante: VolanteG29
+		private set
 	override fun onCreate()
 	{
 		super.onCreate()
@@ -34,6 +36,7 @@ class P5MApp: Application()
 		// A captura de pilha vem primeiro de todas: ela e a unica coisa aqui que
 		// serve se o proximo passo cair.
 		PilhaNativa.instalar(this)
+		volante = VolanteG29(this).also { it.ligar() }
 		DisplayMode.watchStreamActivities(this)
 		Trace.rotateOnNewVersion(this)
 		Trace.iniciarDetalhe(this)
