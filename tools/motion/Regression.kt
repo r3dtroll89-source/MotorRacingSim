@@ -225,6 +225,75 @@ fun main() {
     check(abs(estado.fracao()) > 0.27f) { estado.fracao() }
     println("PASS: a snap to full assist is still short at 180 ms and arrives by 320 ms")
 
+    val vol = MapeamentoDeVolante
+    check(vol.ALCANCE_PADRAO == 270)
+    check(vol.conhecido(vol.VID, vol.PID_NATIVO) && vol.conhecido(vol.VID, vol.PID_PS4) && vol.conhecido(vol.VID, vol.PID_COMPAT))
+    check(!vol.conhecido(vol.VID, 1))
+    check(vol.g29EmCompat(0x1350) && vol.g29EmCompat(0x1357) && vol.g29EmCompat(0x8900))
+    check(!vol.g29EmCompat(0x1200))
+
+    fun u16le(buf: ByteArray, i: Int, v: Int) {
+        buf[i] = (v and 0xff).toByte()
+        buf[i + 1] = ((v shr 8) and 0xff).toByte()
+    }
+    val longo = ByteArray(63)
+    u16le(longo, 40, 0x8000)
+    u16le(longo, 42, 0xffff)
+    u16le(longo, 44, 0xffff)
+    u16le(longo, 46, 0xffff)
+    val centro = vol.interpretar(longo)!!
+    check(kotlin.math.abs(centro.volante) < 0.001f) { centro.volante }
+    check(centro.acelerador == 0 && centro.freio == 0)
+    u16le(longo, 40, 0xffff)
+    val direita = vol.interpretar(longo)!!
+    check(direita.volante > 0.99f) { direita.volante }
+    val comId = ByteArray(64)
+    comId[0] = 0x01
+    u16le(comId, 41, 0x8000)
+    u16le(comId, 43, 0xffff)
+    u16le(comId, 45, 0xffff)
+    val comIdLido = vol.interpretar(comId)!!
+    check(kotlin.math.abs(comIdLido.volante) < 0.001f)
+
+    val curto = ByteArray(8)
+    u16le(curto, 4, 0x8000)
+    curto[6] = 0xff.toByte()
+    curto[7] = 0xff.toByte()
+    val curtoLido = vol.interpretar(curto)!!
+    check(kotlin.math.abs(curtoLido.volante) < 0.001f)
+    check(curtoLido.acelerador == 0 && curtoLido.freio == 0)
+    curto[6] = 0
+    check(vol.interpretar(curto)!!.acelerador == 255)
+
+    check(vol.pedal16(0) == 255 && vol.pedal16(65535) == 0)
+    check(vol.pedal8(255) == 0 && vol.pedal8(0) == 255)
+
+    check(vol.stickX(1f, 270, true).toInt() == m.EIXO_MAX)
+    check(vol.stickX(-1f, 270, true).toInt() == -m.EIXO_MAX)
+    check(vol.stickX(0.3f, 270, false).toInt() == m.EIXO_MAX)
+    check(vol.stickX(0.005f, 270, false).toInt() == 0)
+    check(vol.stickX(1f, 900, false).toInt() == m.EIXO_MAX)
+    check(vol.stickX(0.5f, 540, false).toInt() > m.EIXO_MAX / 2)
+
+    val parado = vol.mesclar(1000, 40, 50, MapeamentoDeVolante.Leitura(0f, 0, 0, 0), 270, true)
+    check(parado.x.toInt() == 1000 && parado.l2 == 40 && parado.r2 == 50)
+    check(!parado.volanteAtivo && !parado.freioAtivo && !parado.gasAtivo)
+    val virado = vol.mesclar(1000, 40, 50, MapeamentoDeVolante.Leitura(1f, 0, 0, 0), 270, true)
+    check(virado.x.toInt() == m.EIXO_MAX && virado.l2 == 40 && virado.r2 == 50 && virado.volanteAtivo)
+    val pedais = vol.mesclar(1000, 40, 50, MapeamentoDeVolante.Leitura(0f, 200, 180, 0), 270, true)
+    check(pedais.x.toInt() == 1000 && pedais.l2 == 180 && pedais.r2 == 200)
+    val quasePedal = vol.mesclar(1000, 40, 50, MapeamentoDeVolante.Leitura(0f, 7, 7, 0), 270, true)
+    check(quasePedal.l2 == 40 && quasePedal.r2 == 50)
+
+    val faixa = vol.comandoFaixa(270)
+    check(faixa.contentEquals(byteArrayOf(0xf8.toByte(), 0x81.toByte(), 0x0e, 0x01, 0, 0, 0)))
+    val mola = vol.comandosMola(vol.MOLA)
+    check(mola[0].contentEquals(byteArrayOf(0xfe.toByte(), 0x0d, 0x02, 0x02, 0x30, 0, 0))) { mola[0].joinToString() }
+    check(mola[1].contentEquals(byteArrayOf(0x14, 0, 0, 0, 0, 0, 0)))
+    val nativo = vol.comandosModoNativo()
+    check(nativo[1].contentEquals(byteArrayOf(0xf8.toByte(), 0x09, 0x05, 0x01, 0x01, 0, 0)))
+    println("PASS: G29 report, 270 degree range, pedals and DualSense merge")
+
 }
 
 @Suppress("unused")

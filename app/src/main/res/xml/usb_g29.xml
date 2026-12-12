@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Logitech, 0x046d. c24f nativo, c260 PS4, c294 compatibilidade. -->
+    <usb-device vendor-id="1133" product-id="49743" />
+    <usb-device vendor-id="1133" product-id="49760" />
+    <usb-device vendor-id="1133" product-id="49812" />
+</resources>

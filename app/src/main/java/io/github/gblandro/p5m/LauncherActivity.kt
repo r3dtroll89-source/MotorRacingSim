@@ -347,6 +347,10 @@ class LauncherActivity: Activity()
 			Log.i(TAG, "Stick curve: ${StreamQualityPrefs.STICK_CURVE_NAMES[prefs.stickCurve]}")
 		})
 		coluna.addView(graficoDeCurva(polegar = true))
+		coluna.addView(linha("G29 wheel",
+				{ (application as? P5MApp)?.volante?.texto() ?: "Not connected" }, { g29Hint() },
+				editavel = { false }) {})
+		coluna.addView(controleVolante())
 		coluna.addView(controleStick())
 		coluna.addView(linha("Spatial audio",
 				{ if(currentMode() == DisplayMode.WINDOW) "Head-locked" else nome(StreamQualityPrefs.SPATIAL_NAMES[prefs.spatialAudio]) },
@@ -482,15 +486,23 @@ class LauncherActivity: Activity()
 		cartao.layoutParams = Estilo.margem(this, 0, 16)
 	}
 
+	private var soltarVolante: (() -> Unit)? = null
+
 	override fun onResume()
 	{
 		super.onResume()
 		repetirEnlace.removeCallbacks(conferirEnlace)
 		repetirEnlace.post(conferirEnlace)
+		soltarVolante?.invoke()
+		val v = (application as? P5MApp)?.volante
+		v?.definirAlcance(prefs.wheelRange)
+		soltarVolante = v?.observar { atualizar() }
 	}
 
 	override fun onPause()
 	{
+		soltarVolante?.invoke()
+		soltarVolante = null
 		repetirEnlace.removeCallbacks(conferirEnlace)
 		super.onPause()
 	}
@@ -805,6 +817,96 @@ class LauncherActivity: Activity()
 		}
 		return fila
 	}
+
+	private fun g29Hint() =
+		"A Logitech G29 on USB. Set the switch on top of the wheel to PS3, plug in wall power, "
+				.plus("and use a USB-A to USB-C cable. Centered, the DualSense still steers and the triggers ")
+				.plus("still work. Turning the wheel takes the left stick sideways. Gas is R2 and brake is L2.")
+
+	/** Curso do G29, de 180 a 900 graus. 270 e o padrao. */
+	private fun controleVolante(): View
+	{
+		val passos = (StreamQualityPrefs.WHEEL_MAX - StreamQualityPrefs.WHEEL_MIN) / StreamQualityPrefs.WHEEL_STEP
+		val texto = TextView(this).apply {
+			text = "Steering range"
+			setTextColor(Estilo.TEXTO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+		}
+		val valorView = TextView(this).apply {
+			setTextColor(Estilo.AZUL_CLARO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			typeface = Estilo.MEDIA
+			gravity = Gravity.END
+		}
+		val barra = SeekBar(this).apply {
+			max = passos
+			isFocusable = false
+			splitTrack = false
+			progressTintList = android.content.res.ColorStateList.valueOf(Estilo.AZUL_CLARO)
+			thumbTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+			progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+					android.graphics.Color.argb(70, 255, 255, 255))
+			layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+			setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener
+			{
+				override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean)
+				{
+					if(!fromUser)
+						return
+					val graus = StreamQualityPrefs.WHEEL_MIN + progress * StreamQualityPrefs.WHEEL_STEP
+					if(graus == prefs.wheelRange)
+						return
+					prefs.wheelRange = graus
+					(application as? P5MApp)?.volante?.definirAlcance(prefs.wheelRange)
+					Log.i(TAG, "Wheel range: ${prefs.wheelRange}")
+					atualizar()
+				}
+				override fun onStartTrackingTouch(bar: SeekBar) {}
+				override fun onStopTrackingTouch(bar: SeekBar) {}
+			})
+		}
+		val explicacao = Estilo.apoio(this, "").apply {
+			setPadding(0, dp(10), 0, 0)
+			visibility = View.GONE
+		}
+		val fila = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(18), dp(14), dp(18), dp(14))
+			background = Estilo.tocavel(context)
+			isFocusable = true
+			isClickable = true
+			addView(LinearLayout(context).apply {
+				orientation = LinearLayout.HORIZONTAL
+				gravity = Gravity.CENTER_VERTICAL
+				addView(texto)
+				addView(valorView)
+			})
+			addView(barra)
+			addView(explicacao)
+			layoutParams = Estilo.margem(context, 0, 8)
+			setOnFocusChangeListener { _, focused ->
+				explicacao.text = wheelRangeHint()
+				explicacao.visibility = if(focused) View.VISIBLE else View.GONE
+			}
+		}
+		atualizacoes += {
+			val graus = prefs.wheelRange
+			valorView.text = "$graus°"
+			fila.contentDescription = "Steering range: $graus degrees"
+			val progresso = (graus - StreamQualityPrefs.WHEEL_MIN) / StreamQualityPrefs.WHEEL_STEP
+			if(barra.progress != progresso)
+				barra.progress = progresso
+			if(explicacao.visibility == View.VISIBLE)
+				explicacao.text = wheelRangeHint()
+		}
+		return fila
+	}
+
+	private fun wheelRangeHint() =
+		"How far the G29 turns for a full left-stick lock. 270°, the default, is 135° each way. "
+				.plus("The wheel's own stop follows this when it is in PS3 mode. On the motion page, ")
+				.plus("the right stick up and down moves this.")
 
 	/**
 	 * Trilho de verdade para o analogico esquerdo: 25% a 150%, de 5 em 5.
