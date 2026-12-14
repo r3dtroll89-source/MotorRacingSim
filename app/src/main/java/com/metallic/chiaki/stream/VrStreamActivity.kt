@@ -50,6 +50,7 @@ import io.github.gblandro.p5m.DualSenseHaptics
 import io.github.gblandro.p5m.DualSenseHid
 import io.github.gblandro.p5m.EspelhoDualSense
 import io.github.gblandro.p5m.ForcaGatilhos
+import io.github.gblandro.p5m.MapeamentoDeMira
 import io.github.gblandro.p5m.MapeamentoDeMovimento
 import io.github.gblandro.p5m.MapeamentoDeVolante
 import io.github.gblandro.p5m.VolanteG29
@@ -215,8 +216,15 @@ class VrStreamActivity: ComponentActivity()
 	 * anterior apaga-la antes da hora.
 	 */
 	private val esconderFaixa = Runnable {
-		if(!adjustMode && tecladoPin == null)
+		if(adjustMode || tecladoPin != null)
+			return@Runnable
+		if(miraLigada)
+			desenharFaixaMira()
+		else
+		{
+			faixaMira = false
 			xr?.setHudVisible(false)
+		}
 	}
 	private var lastReceived = 0L
 	private var lastLost = 0L
@@ -277,6 +285,15 @@ class VrStreamActivity: ComponentActivity()
 	// L3 sozinho, com o painel aberto, troca a pagina de movimento. O mesmo
 	// criterio do R3: se o outro stick ou o R1 descer, era o acorde.
 	private var l3Solo = false
+	// L3 sozinho, com o painel fechado, liga a mira da arma. Se R3 ou R1
+	// descer antes do soltar, era o acorde do painel e nao um pedido de mira.
+	private var l3AimSolo = false
+	private var miraLigada = false
+	private val miraEstado = MapeamentoDeMira.Estado()
+	private val poseMira = FloatArray(6)
+	private var faixaMira = false
+	private var faixaMiraMs = 0L
+	private var miraSlider = 0
 	private var paginaMovimento = false
 	private var ajusteMovimento = MapeamentoDeMovimento.DESLIGADO
 	/** Ganho do analogico esquerdo fisico. 1 deixa o eixo como chegou. */
@@ -351,6 +368,8 @@ class VrStreamActivity: ComponentActivity()
 				{
 					paginaMovimento = false
 					l3Solo = false
+					if(miraLigada)
+						desenharFaixaMira()
 				}
 			}
 		}
@@ -513,6 +532,10 @@ class VrStreamActivity: ComponentActivity()
 	private var eixoStickMs = 0L
 	private var eixoRangeDir = 0
 	private var eixoRangeMs = 0L
+	private var eixoMiraX = 0
+	private var eixoMiraY = 0
+	private var eixoMiraXMs = 0L
+	private var eixoMiraMs = 0L
 	private var hatY = 0
 	private var thumbLDown = false
 	private var thumbRDown = false
@@ -1275,7 +1298,7 @@ class VrStreamActivity: ComponentActivity()
 			if(encerrando)
 				return
 			val a = ajusteMovimento
-			if(a.ativo && tecladoPin == null)
+			if((a.ativo || miraLigada) && tecladoPin == null)
 			{
 				portador.leftX = fisLX
 				portador.leftY = fisLY
@@ -1283,11 +1306,22 @@ class VrStreamActivity: ComponentActivity()
 				portador.rightY = fisRY
 				portador.l2State = fisL2
 				portador.r2State = fisR2
-				aplicarSobreposicao(portador)
+				if(a.ativo)
+					aplicarSobreposicao(portador)
+				else if(ganhoStick != 1f)
+				{
+					portador.leftX = MapeamentoDeMovimento.escalarEixo(portador.leftX, ganhoStick)
+					portador.leftY = MapeamentoDeMovimento.escalarEixo(portador.leftY, ganhoStick)
+				}
 				// O painel aberto nao manda o eixo ao jogo (ele foi solto ao
 				// abrir), mas o calculo continua: o medidor da pagina de
 				// movimento mostra o angulo e o analogico que sairiam.
 				aplicarVolante(portador)
+				if(miraLigada)
+				{
+					amostrarMira()
+					aplicarMira(portador)
+				}
 				if(!adjustMode && (portador.leftX != envLX || portador.leftY != envLY ||
 						portador.rightX != envRX || portador.rightY != envRY ||
 						portador.l2State != envL2 || portador.r2State != envR2))
@@ -1299,8 +1333,14 @@ class VrStreamActivity: ComponentActivity()
 				prevLX = portador.leftX
 				prevRX = portador.rightX
 				prevRY = portador.rightY
+				if(miraLigada && !adjustMode && !handler.hasCallbacks(esconderFaixa))
+				{
+					val agora = SystemClock.uptimeMillis()
+					if(!faixaMira || agora - faixaMiraMs >= 250L)
+						desenharFaixaMira()
+				}
 			}
-			if(a.ativo)
+			if(a.ativo || miraLigada)
 				handler.postDelayed(this, PULSO_MS)
 		}
 	}
@@ -1321,6 +1361,7 @@ class VrStreamActivity: ComponentActivity()
 				portador.leftX = MapeamentoDeMovimento.escalarEixo(portador.leftX, ganhoStick)
 				portador.leftY = MapeamentoDeMovimento.escalarEixo(portador.leftY, ganhoStick)
 				aplicarVolante(portador)
+				aplicarMira(portador)
 				destino.setControllerState(portador)
 				lembrarEixosEnviados()
 				logControllerState(portador)
@@ -1328,6 +1369,7 @@ class VrStreamActivity: ComponentActivity()
 			else
 			{
 				aplicarVolante(portador)
+				aplicarMira(portador)
 				destino.setControllerState(portador)
 				lembrarEixosEnviados()
 				logControllerState(portador)
@@ -1336,6 +1378,7 @@ class VrStreamActivity: ComponentActivity()
 		}
 		aplicarSobreposicao(portador)
 		aplicarVolante(portador)
+		aplicarMira(portador)
 		destino.setControllerState(portador)
 		lembrarEixosEnviados()
 		logControllerState(portador)
@@ -1390,6 +1433,111 @@ class VrStreamActivity: ComponentActivity()
 		estado.leftX = m.x
 		estado.l2State = m.l2.toUByte()
 		estado.r2State = m.r2.toUByte()
+	}
+
+	/** Le a pose do controle direito e atualiza o filtro. So o pulso chama. */
+	private fun amostrarMira()
+	{
+		val bridge = xr
+		val ok = bridge != null && bridge.aimPose(poseMira)
+		miraEstado.atualizar(
+			poseMira[0], poseMira[1], poseMira[2], poseMira[3],
+			ok,
+			if(ok) poseMira[4] else 0f,
+			ok && poseMira[5] > 0.5f,
+			System.nanoTime(),
+			qualityPrefs.aimSensX.toFloat(),
+			qualityPrefs.aimSensY.toFloat(),
+			qualityPrefs.aimDead / 10f,
+			qualityPrefs.aimSmooth.toFloat(),
+			qualityPrefs.aimCurve / 100f,
+			qualityPrefs.aimInvertY,
+			qualityPrefs.aimFlick / 100f)
+	}
+
+	/**
+	 * A mira entra por cima do DualSense, so quando sai do centro. Perto do
+	 * centro o analogico direito e o R2 seguem como estavam, inclusive o que
+	 * a cabeca ja somou. Desligada, nao mexe em nada.
+	 */
+	private fun aplicarMira(estado: ControllerState)
+	{
+		if(!miraLigada)
+			return
+		val m = MapeamentoDeMira.mesclar(estado.rightX, estado.rightY,
+			estado.r2State.toInt() and 0xff, true, miraEstado.rastreando,
+			miraEstado.eixoX, miraEstado.eixoY, miraEstado.gatilho)
+		estado.rightX = m.x
+		estado.rightY = m.y
+		estado.r2State = m.r2.toUByte()
+	}
+
+	/** L3 de novo, ou o fim do modo: o analogico direito volta a ser o do DualSense. */
+	private fun soltarMira()
+	{
+		val destino = session ?: return
+		if(adjustMode || tecladoPin != null)
+			return
+		portador.leftX = fisLX
+		portador.leftY = fisLY
+		portador.rightX = fisRX
+		portador.rightY = fisRY
+		portador.l2State = fisL2
+		portador.r2State = fisR2
+		if(ajusteMovimento.ativo)
+			aplicarSobreposicao(portador)
+		else if(ganhoStick != 1f)
+		{
+			portador.leftX = MapeamentoDeMovimento.escalarEixo(portador.leftX, ganhoStick)
+			portador.leftY = MapeamentoDeMovimento.escalarEixo(portador.leftY, ganhoStick)
+		}
+		aplicarVolante(portador)
+		destino.setControllerState(portador)
+		lembrarEixosEnviados()
+	}
+
+	private fun alternarMira()
+	{
+		miraLigada = !miraLigada
+		miraEstado.reiniciar()
+		trace(if(miraLigada)
+			"Gun aim on. Center is where the right controller points now. L3 again turns it off."
+		else
+			"Gun aim off")
+		if(!miraLigada)
+			soltarMira()
+		handler.removeCallbacks(pulsoMovimento)
+		if((ajusteMovimento.ativo || miraLigada) && !encerrando)
+			handler.post(pulsoMovimento)
+		if(miraLigada)
+		{
+			handler.removeCallbacks(esconderFaixa)
+			desenharFaixaMira()
+		}
+		else if(faixaMira && !adjustMode && tecladoPin == null)
+		{
+			faixaMira = false
+			xr?.setHudVisible(false)
+		}
+	}
+
+	/** Faixa fixa enquanto a mira esta ligada. O jogo continua atras dela. */
+	private fun desenharFaixaMira()
+	{
+		if(tecladoPin != null || adjustMode)
+			return
+		val bitmap = hudBitmap ?: Bitmap.createBitmap(HUD_WIDTH, HUD_HEIGHT, Bitmap.Config.ARGB_8888)
+			.also { hudBitmap = it }
+		val linha1 = if(!miraEstado.rastreando)
+			"Point the right controller. The DualSense stick still works until it tracks."
+		else
+			"Yaw %+.0f°    pitch %+.0f°".format(miraEstado.yawGraus, miraEstado.pitchGraus)
+		PainelDeAjuste.faixa(bitmap, "GUN AIM", Color.rgb(110, 230, 160), linha1,
+			"L3 again turns it off. Click the Quest right stick to recenter.")
+		xr?.setHudBitmap(bitmap)
+		xr?.setHudVisible(true)
+		faixaMira = true
+		faixaMiraMs = SystemClock.uptimeMillis()
 	}
 
 	private fun aplicarSobreposicao(estado: ControllerState)
@@ -1505,7 +1653,7 @@ class VrStreamActivity: ComponentActivity()
 		// antes da curva, e o grafico deixaria de bater com o que o jogo recebe.
 		movimento?.definirInclinacao(a.inclinacao, 0f)
 		handler.removeCallbacks(pulsoMovimento)
-		if(a.ativo && !encerrando)
+		if((a.ativo || miraLigada) && !encerrando)
 			handler.post(pulsoMovimento)
 	}
 
@@ -1557,14 +1705,64 @@ class VrStreamActivity: ComponentActivity()
 			px = (m.diagGraus / faixa).coerceIn(-1.2f, 1.2f)
 			py = assistenciaEstado.fracao()
 		}
-		PainelDeAjuste.desenharCurva(canvas, android.graphics.RectF(x0, 168f, x1, 390f),
+		PainelDeAjuste.desenharCurva(canvas, android.graphics.RectF(x0, 168f, x1, 268f),
 				amostrasCurva, forca, px, py,
 				"-${faixa.toInt()}°", "+${faixa.toInt()}°", "±${(forca * 100f).toInt()}%")
 		canvas.drawText((application as? P5MApp)?.volante?.texto() ?: "G29 not connected",
-				x0, 418f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+				x0, 286f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
 					color = android.graphics.Color.rgb(142, 152, 173)
-					textSize = 18f
+					textSize = 16f
 				})
+		desenharBarrasDeMira(canvas, x0, x1)
+	}
+
+	/** Trilhos da mira, debaixo do grafico da inclinacao. O esquerdo anda neles. */
+	private fun desenharBarrasDeMira(canvas: android.graphics.Canvas, x0: Float, x1: Float)
+	{
+		val titulo = if(!miraLigada) "GUN AIM  off"
+			else if(!miraEstado.rastreando) "GUN AIM  waiting"
+			else "GUN AIM  %+.0f°  %+.0f°".format(miraEstado.yawGraus, miraEstado.pitchGraus)
+		canvas.drawText(titulo, x0, 308f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+			color = if(miraLigada) android.graphics.Color.rgb(110, 230, 160)
+				else android.graphics.Color.rgb(142, 152, 173)
+			textSize = 16f
+			typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+		})
+		val nome = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+			textSize = 14f
+		}
+		val valor = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+			textSize = 14f
+			textAlign = android.graphics.Paint.Align.RIGHT
+		}
+		val trilha = android.graphics.Paint().apply {
+			color = android.graphics.Color.argb(40, 255, 255, 255)
+		}
+		val cheia = android.graphics.Paint()
+		for(i in 0 until StreamQualityPrefs.AIM_COUNT)
+		{
+			val y = 324f + i * 18f
+			val escolhido = i == miraSlider
+			if(escolhido)
+				canvas.drawRoundRect(android.graphics.RectF(x0 - 6f, y - 12f, x1 + 6f, y + 4f), 6f, 6f,
+					android.graphics.Paint().apply { color = android.graphics.Color.argb(36, 110, 230, 160) })
+			nome.color = if(escolhido) android.graphics.Color.rgb(238, 241, 247)
+				else android.graphics.Color.rgb(142, 152, 173)
+			valor.color = nome.color
+			canvas.drawText(qualityPrefs.aimRotulo(i), x0, y, nome)
+			canvas.drawText(qualityPrefs.aimTexto(i), x1, y, valor)
+			val barraX0 = x0
+			val barraX1 = x1 - 78f
+			val barraY = y + 3f
+			if(barraX1 > barraX0 + 20f)
+			{
+				canvas.drawRect(barraX0, barraY, barraX1, barraY + 3f, trilha)
+				cheia.color = if(escolhido) android.graphics.Color.rgb(110, 230, 160)
+					else android.graphics.Color.rgb(140, 188, 255)
+				val fim = barraX0 + (barraX1 - barraX0) * qualityPrefs.aimFracao(i).coerceIn(0f, 1f)
+				canvas.drawRect(barraX0, barraY, fim, barraY + 3f, cheia)
+			}
+		}
 	}
 
 	/** Valor da linha da ajuda: desligada, ou o angulo e o que ela soma. */
@@ -2081,6 +2279,41 @@ class VrStreamActivity: ComponentActivity()
 					Log.i(TAG, "Wheel range: ${qualityPrefs.wheelRange}")
 				}
 			}
+			// Analogico esquerdo: escolhe o trilho da mira e anda nele. O
+			// direito continua no curso do volante e no ganho do esquerdo.
+			val dirMiraX = when
+			{
+				event.getAxisValue(MotionEvent.AXIS_X) > 0.55f -> 1
+				event.getAxisValue(MotionEvent.AXIS_X) < -0.55f -> -1
+				else -> 0
+			}
+			val dirMiraY = when
+			{
+				event.getAxisValue(MotionEvent.AXIS_Y) < -0.55f -> 1
+				event.getAxisValue(MotionEvent.AXIS_Y) > 0.55f -> -1
+				else -> 0
+			}
+			if(dirMiraX == 0)
+				eixoMiraX = 0
+			else if(dirMiraX != eixoMiraX || agora - eixoMiraXMs >= 180L)
+			{
+				eixoMiraX = dirMiraX
+				eixoMiraXMs = agora
+				miraSlider = (miraSlider + dirMiraX + StreamQualityPrefs.AIM_COUNT) %
+						StreamQualityPrefs.AIM_COUNT
+				mudou = true
+			}
+			val repeteValor = miraSlider != StreamQualityPrefs.AIM_INVERT
+			if(dirMiraY == 0)
+				eixoMiraY = 0
+			else if(dirMiraY != eixoMiraY || (repeteValor && agora - eixoMiraMs >= 140L))
+			{
+				eixoMiraY = dirMiraY
+				eixoMiraMs = agora
+				qualityPrefs.aimMover(miraSlider, dirMiraY)
+				mudou = true
+				Log.i(TAG, "Gun aim ${qualityPrefs.aimRotulo(miraSlider)}: ${qualityPrefs.aimTexto(miraSlider)}")
+			}
 			if(y != hatY)
 			{
 				hatY = y
@@ -2150,6 +2383,7 @@ class VrStreamActivity: ComponentActivity()
 		thumbLDown = false
 		thumbRDown = false
 		r1Down = false
+		l3AimSolo = false
 		r3Solo = false
 		hatX = 0
 		hatY = 0
@@ -2180,6 +2414,24 @@ class VrStreamActivity: ComponentActivity()
 		if(isL3) thumbLDown = down
 		if(isR3) thumbRDown = down
 		if(isR1) r1Down = down
+
+		// L3 sozinho, painel fechado, no controle de verdade: liga e desliga a
+		// mira no soltar. R3 ou R1 no meio cancelam, porque isso e o acorde.
+		// O botao segue para o jogo. O painel aberto continua usando o L3
+		// para trocar de pagina.
+		if(!adjustMode && isPreferredGamepad(event.deviceId))
+		{
+			if(isL3 && down && event.repeatCount == 0 && !thumbRDown && !r1Down)
+				l3AimSolo = true
+			if((isR3 || isR1) && down)
+				l3AimSolo = false
+			if(isL3 && !down)
+			{
+				if(l3AimSolo)
+					alternarMira()
+				l3AimSolo = false
+			}
+		}
 
 
 		// R3 sozinho no painel: liga e desliga os gatilhos, no soltar. No

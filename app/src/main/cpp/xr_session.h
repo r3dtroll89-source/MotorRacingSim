@@ -355,6 +355,13 @@ public:
 	 */
 	bool CopyHeadLook(float *yaw, float *pitch) const;
 
+	/**
+	 * Pose aim do controle direito, no espaco LOCAL, mais o gatilho e o
+	 * clique do analogico. Falso quando o rastreio nao vale neste quadro.
+	 * Nao tem relacao com o olhar da cabeca: aquele continua na view.
+	 */
+	bool CopyAim(float *qx, float *qy, float *qz, float *qw, float *trigger, bool *click) const;
+
 	bool PassthroughSupported() const { return passthrough_supported_; }
 
 	void Destroy();
@@ -387,6 +394,12 @@ private:
 	void FrameLoop();
 	void HandleSessionStateChange(XrSessionState state);
 	bool LoadExtensionFunctions();
+	bool InitAimActions();
+	void SampleAim(XrTime time);
+	void PublishAim(bool valid, float qx, float qy, float qz, float qw, float trigger, bool click);
+	// Solta o que ainda nao foi anexado a sessao. O conjunto anexado so morre
+	// depois da sessao, no Destroy.
+	void DestroyAimActions();
 
 	JavaVM *vm_ = nullptr;
 	jobject activity_ = nullptr; // referencia global
@@ -497,6 +510,27 @@ private:
 	std::atomic<float> head_look_yaw_{0.0f};
 	std::atomic<float> head_look_pitch_{0.0f};
 	std::atomic<bool> head_look_valid_{false};
+
+	// Mira do controle direito. Escrita no quadro, lida na thread de entrada.
+	// O seqlock impar significa "escrevendo": quem le tenta de novo.
+	bool touch_plus_supported_ = false;
+	bool aim_ready_ = false;
+	bool aim_attached_ = false;
+	bool aim_logged_ = false;
+	bool aim_sync_logged_ = false;
+	XrActionSet aim_set_ = XR_NULL_HANDLE;
+	XrAction aim_pose_action_ = XR_NULL_HANDLE;
+	XrAction aim_trigger_action_ = XR_NULL_HANDLE;
+	XrAction aim_click_action_ = XR_NULL_HANDLE;
+	XrSpace aim_space_ = XR_NULL_HANDLE;
+	std::atomic<uint32_t> aim_seq_{0};
+	std::atomic<bool> aim_valid_{false};
+	std::atomic<float> aim_qx_{0.0f};
+	std::atomic<float> aim_qy_{0.0f};
+	std::atomic<float> aim_qz_{0.0f};
+	std::atomic<float> aim_qw_{1.0f};
+	std::atomic<float> aim_trigger_{0.0f};
+	std::atomic<bool> aim_click_{false};
 
 	// Forca e convergencia do olho sintetizado, ajustaveis em jogo. A forca e
 	// fracao, de 0 a 1, de um orcamento que sai da IPD e do tamanho da tela.

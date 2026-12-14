@@ -167,7 +167,8 @@ motion page: head camera, look sensitivity, look feel, tilt assist, how strong
 it is, how far a full lean is, the curve softness (Triangle), the G29 steering
 range (right stick up and down), smoothing (R3), the left-stick slider (right
 stick left and right), and a live graph of the curve with the G29 status under
-it. Cross recenters.
+it. The gun-aim sliders sit under that graph; the left stick picks one and
+moves it. Cross recenters.
 L1 and R1 change look feel. L3 again returns to the screen page. Look range,
 look deadzone, invert look, tilt deadzone, smoothing and tilt invert are in
 the launcher under Controller, next to the same switches, the steering-range
@@ -185,6 +186,35 @@ autocenter spring is turned on. The PS4 position is detected and not used;
 flip the switch to PS3. The status line in the Controller section and on the
 motion graph shows whether the wheel is connected, waiting for permission,
 or asking for the PS3 switch, plus the live angle and pedal percent.
+
+**Gun aim.** Press L3 on the DualSense to aim with the Quest's right controller,
+and press L3 again to stop. There is no timeout: a firefight is longer than one.
+L3 still reaches the game, so a title that uses L3 for precision aim enters
+that mode too. L3 while the settings panel is open still switches to the motion
+page, and the chord that opens the panel is not a gun-aim press.
+
+Where the controller points when aim turns on is straight ahead. Yaw and pitch
+from that pose move the right stick. A fast swing adds a little extra (the
+flick slider), because a console camera reads the stick as a turn rate: holding
+the gun off center keeps the camera turning, and the flick helps a snap arrive.
+Near the center, the DualSense right stick and R2 pass through untouched, the
+same way a centered G29 leaves the sticks alone. The Quest right trigger is R2
+only while it is pulled. Click the Quest right stick to make the pose you are
+holding the new center. Turning aim off and on does that too. If the controller
+is not tracked, aim stays on but the DualSense keeps the stick and the trigger.
+
+A green **GUN AIM** band stays under the screen the whole time aim is on, with
+the live yaw and pitch. The sliders live under Controller, next to the steering
+range, and on the motion page under the tilt graph. Horizontal sensitivity
+defaults to 40° for a full stick (15–90). Vertical defaults to 28° (10–70).
+Deadzone defaults to 1.5° (0–6). Smoothing defaults to 40 ms (0–120); that
+same filter is what kills jitter when the controller is still. The curve
+defaults to 1.4 (1.0–2.4). Flick defaults to 35% (0–100). Invert Y is off.
+They are saved.
+
+Head camera, tilt assist and the G29 are unchanged. While the gun is off
+center it takes the right stick, including whatever the head camera had added.
+Near center, that sum passes through again.
 
 To **end the session**, open that panel and hold Circle for a second. Closing
 the app from the system menu works too, but it kills the process without

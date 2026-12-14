@@ -351,6 +351,17 @@ class LauncherActivity: Activity()
 				{ (application as? P5MApp)?.volante?.texto() ?: "Not connected" }, { g29Hint() },
 				editavel = { false }) {})
 		coluna.addView(controleVolante())
+		coluna.addView(linha("Gun aim",
+				{ "L3 in game" }, { gunAimHint() },
+				editavel = { false }) {})
+		for(i in StreamQualityPrefs.AIM_FAIXAS.indices)
+			coluna.addView(barraDeMira(i))
+		coluna.addView(linha("Invert aim Y",
+				{ liga(prefs.aimInvertY) }, { aimInvertHint() },
+				degraus = { 2 to (if(prefs.aimInvertY) 1 else 0) }) {
+			prefs.aimInvertY = !prefs.aimInvertY
+			Log.i(TAG, "Invert aim Y: ${prefs.aimInvertY}")
+		})
 		coluna.addView(controleStick())
 		coluna.addView(linha("Spatial audio",
 				{ if(currentMode() == DisplayMode.WINDOW) "Head-locked" else nome(StreamQualityPrefs.SPATIAL_NAMES[prefs.spatialAudio]) },
@@ -543,7 +554,7 @@ class LauncherActivity: Activity()
 			"Play" to "Your console, ready when you are.",
 			"Screen" to "How the game looks in the headset.",
 			"Stream" to "What the console sends over the network.",
-			"Controller" to "Haptics, triggers, lights, head look, tilt steering and your in-game shortcut.",
+			"Controller" to "Haptics, triggers, lights, head look, tilt steering, gun aim and your in-game shortcut.",
 			"Help" to "Report a problem, diagnostics and project support.")
 		val titulo = Estilo.titulo(this, "")
 		val subtitulo = Estilo.apoio(this, "").apply { setPadding(0, dp(4), 0, dp(18)) }
@@ -907,6 +918,115 @@ class LauncherActivity: Activity()
 		"How far the G29 turns for a full left-stick lock. 270°, the default, is 135° each way. "
 				.plus("The wheel's own stop follows this when it is in PS3 mode. On the motion page, ")
 				.plus("the right stick up and down moves this.")
+
+	private fun gunAimHint() =
+		"Press L3 on the DualSense to aim with the Quest's right controller, and press L3 again to stop. "
+				.plus("Where it points when aim turns on is the center. Yaw and pitch from there move the right stick, ")
+				.plus("and a quick swing adds a little extra, because the game reads the stick as a turn rate. ")
+				.plus("Near center, the DualSense stick and R2 pass through. The right trigger fires. ")
+				.plus("Click the Quest right stick to recenter. On the motion page the left stick moves these sliders.")
+
+	private fun aimInvertHint() =
+		"Pitching the controller up pushes the stick the other way. Off matches the DualSense: up looks up."
+
+	/** Trilho da mira, no mesmo formato do curso do volante. O valor fica gravado. */
+	private fun barraDeMira(qual: Int): View
+	{
+		val faixa = StreamQualityPrefs.AIM_FAIXAS[qual]
+		val rotulo = when(qual)
+		{
+			0 -> "Horizontal sensitivity"
+			1 -> "Vertical sensitivity"
+			2 -> "Aim deadzone"
+			3 -> "Aim smoothing"
+			4 -> "Aim curve"
+			else -> "Aim flick"
+		}
+		val texto = TextView(this).apply {
+			text = rotulo
+			setTextColor(Estilo.TEXTO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+		}
+		val valorView = TextView(this).apply {
+			setTextColor(Estilo.AZUL_CLARO)
+			setTextSize(TypedValue.COMPLEX_UNIT_SP, Estilo.TAM_ITEM)
+			typeface = Estilo.MEDIA
+			gravity = Gravity.END
+		}
+		val passos = (faixa.max - faixa.min) / faixa.step
+		val barra = SeekBar(this).apply {
+			max = passos
+			isFocusable = false
+			splitTrack = false
+			progressTintList = android.content.res.ColorStateList.valueOf(Estilo.AZUL_CLARO)
+			thumbTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+			progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+					android.graphics.Color.argb(70, 255, 255, 255))
+			layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+			setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener
+			{
+				override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean)
+				{
+					if(!fromUser)
+						return
+					val valor = faixa.min + progress * faixa.step
+					if(valor == prefs.aimValor(qual))
+						return
+					prefs.aimDefinir(qual, valor)
+					Log.i(TAG, "$rotulo: ${prefs.aimTexto(qual)}")
+					atualizar()
+				}
+				override fun onStartTrackingTouch(bar: SeekBar) {}
+				override fun onStopTrackingTouch(bar: SeekBar) {}
+			})
+		}
+		val explicacao = Estilo.apoio(this, "").apply {
+			setPadding(0, dp(10), 0, 0)
+			visibility = View.GONE
+		}
+		val dica = {
+			when(qual)
+			{
+				0 -> "Degrees of yaw that push the right stick all the way. 40°, the default, is a short gun sweep. Less is faster."
+				1 -> "Degrees of pitch for a full stick. 28° is the default. Vertical is shorter because the wrist pitches less."
+				2 -> "How close to center still counts as center. Inside it, the DualSense right stick passes through. 1.5° is the default."
+				3 -> "Low-pass on the pose, in milliseconds. A still controller stays still, and a fast move is let through. 40 ms is the default. 0 is instant."
+				4 -> "1.0 is a straight line. Higher keeps the center finer. 1.4 is the default."
+				else -> "How much a fast swing adds on top of where the controller points. 35% is the default. 0 is the pose alone."
+			}
+		}
+		val fila = LinearLayout(this).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(dp(18), dp(14), dp(18), dp(14))
+			background = Estilo.tocavel(context)
+			isFocusable = true
+			isClickable = true
+			addView(LinearLayout(context).apply {
+				orientation = LinearLayout.HORIZONTAL
+				gravity = Gravity.CENTER_VERTICAL
+				addView(texto)
+				addView(valorView)
+			})
+			addView(barra)
+			addView(explicacao)
+			layoutParams = Estilo.margem(context, 0, 8)
+			setOnFocusChangeListener { _, focused ->
+				explicacao.text = dica()
+				explicacao.visibility = if(focused) View.VISIBLE else View.GONE
+			}
+		}
+		atualizacoes += {
+			valorView.text = prefs.aimTexto(qual)
+			fila.contentDescription = "$rotulo: ${prefs.aimTexto(qual)}"
+			val progresso = (prefs.aimValor(qual) - faixa.min) / faixa.step
+			if(barra.progress != progresso)
+				barra.progress = progresso
+			if(explicacao.visibility == View.VISIBLE)
+				explicacao.text = dica()
+		}
+		return fila
+	}
 
 	/**
 	 * Trilho de verdade para o analogico esquerdo: 25% a 150%, de 5 em 5.

@@ -394,6 +394,15 @@ bool XrVideoSession::Create(JavaVM *vm, jobject activity)
 		perf_metrics_supported_ = true;
 	}
 
+	// O Touch Plus do Quest 3. Sem ela o runtime ainda entrega o perfil
+	// oculus/touch_controller, que cobre pose, gatilho e clique. Com ela da
+	// para sugerir o perfil nativo tambem. Nao muda a view da cabeca.
+	if(has_ext("XR_META_touch_controller_plus"))
+	{
+		extensions.push_back("XR_META_touch_controller_plus");
+		touch_plus_supported_ = true;
+	}
+
 	XrInstanceCreateInfoAndroidKHR android_info{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
 	android_info.applicationVM = vm_;
 	android_info.applicationActivity = activity_;
@@ -515,6 +524,9 @@ bool XrVideoSession::Create(JavaVM *vm, jobject activity)
 	// xrEndFrame fica sem contexto nenhum.
 	if(!eglMakeCurrent(egl_display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT))
 		LOGW("eglMakeCurrent(release) failed: 0x%x", eglGetError());
+
+	if(!InitAimActions())
+		LOGW("Right controller aim is unavailable; gun aim will leave the DualSense stick alone");
 
 	LOGI("OpenXR session created (passthrough=%d)", (int)passthrough_supported_);
 	return true;
@@ -1831,6 +1843,225 @@ bool XrVideoSession::CopyHeadLook(float *yaw, float *pitch) const
 	return true;
 }
 
+void XrVideoSession::PublishAim(bool valid, float qx, float qy, float qz, float qw,
+		float trigger, bool click)
+{
+	uint32_t s = aim_seq_.load(std::memory_order_relaxed);
+	aim_seq_.store(s + 1, std::memory_order_release);
+	aim_valid_.store(valid, std::memory_order_relaxed);
+	aim_qx_.store(qx, std::memory_order_relaxed);
+	aim_qy_.store(qy, std::memory_order_relaxed);
+	aim_qz_.store(qz, std::memory_order_relaxed);
+	aim_qw_.store(qw, std::memory_order_relaxed);
+	aim_trigger_.store(trigger, std::memory_order_relaxed);
+	aim_click_.store(click, std::memory_order_relaxed);
+	aim_seq_.store(s + 2, std::memory_order_release);
+}
+
+bool XrVideoSession::CopyAim(float *qx, float *qy, float *qz, float *qw,
+		float *trigger, bool *click) const
+{
+	for(int i = 0; i < 4; i++)
+	{
+		uint32_t s1 = aim_seq_.load(std::memory_order_acquire);
+		if(s1 & 1u)
+			continue;
+		bool valid = aim_valid_.load(std::memory_order_relaxed);
+		float x = aim_qx_.load(std::memory_order_relaxed);
+		float y = aim_qy_.load(std::memory_order_relaxed);
+		float z = aim_qz_.load(std::memory_order_relaxed);
+		float w = aim_qw_.load(std::memory_order_relaxed);
+		float trig = aim_trigger_.load(std::memory_order_relaxed);
+		bool clk = aim_click_.load(std::memory_order_relaxed);
+		uint32_t s2 = aim_seq_.load(std::memory_order_acquire);
+		if(s1 != s2 || (s2 & 1u))
+			continue;
+		if(!valid)
+			return false;
+		*qx = x;
+		*qy = y;
+		*qz = z;
+		*qw = w;
+		*trigger = trig;
+		*click = clk;
+		return true;
+	}
+	return false;
+}
+
+void XrVideoSession::DestroyAimActions()
+{
+	if(aim_space_ != XR_NULL_HANDLE)
+		xrDestroySpace(aim_space_);
+	aim_space_ = XR_NULL_HANDLE;
+	aim_ready_ = false;
+	// Anexado, o conjunto so pode morrer depois da sessao.
+	if(!aim_attached_ && aim_set_ != XR_NULL_HANDLE)
+	{
+		xrDestroyActionSet(aim_set_);
+		aim_set_ = XR_NULL_HANDLE;
+	}
+	aim_pose_action_ = XR_NULL_HANDLE;
+	aim_trigger_action_ = XR_NULL_HANDLE;
+	aim_click_action_ = XR_NULL_HANDLE;
+}
+
+bool XrVideoSession::InitAimActions()
+{
+	XrActionSetCreateInfo set_info{XR_TYPE_ACTION_SET_CREATE_INFO};
+	strncpy(set_info.actionSetName, "p5m_aim", XR_MAX_ACTION_NAME_SIZE - 1);
+	strncpy(set_info.localizedActionSetName, "Gun aim", XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
+	set_info.priority = 0;
+	if(XR_FAILED(xrCreateActionSet(instance_, &set_info, &aim_set_)))
+	{
+		LOGW("xrCreateActionSet(aim) failed");
+		aim_set_ = XR_NULL_HANDLE;
+		return false;
+	}
+
+	auto make = [&](XrActionType type, const char *name, const char *local, XrAction *out) -> bool {
+		XrActionCreateInfo info{XR_TYPE_ACTION_CREATE_INFO};
+		info.actionType = type;
+		strncpy(info.actionName, name, XR_MAX_ACTION_NAME_SIZE - 1);
+		strncpy(info.localizedActionName, local, XR_MAX_LOCALIZED_ACTION_NAME_SIZE - 1);
+		XrResult res = xrCreateAction(aim_set_, &info, out);
+		if(XR_FAILED(res))
+		{
+			LOGW("xrCreateAction(%s) failed: %s", name, XrResultStr(instance_, res));
+			return false;
+		}
+		return true;
+	};
+	if(!make(XR_ACTION_TYPE_POSE_INPUT, "right_aim", "Right aim", &aim_pose_action_) ||
+			!make(XR_ACTION_TYPE_FLOAT_INPUT, "right_trigger", "Right trigger", &aim_trigger_action_) ||
+			!make(XR_ACTION_TYPE_BOOLEAN_INPUT, "right_click", "Right stick click", &aim_click_action_))
+	{
+		DestroyAimActions();
+		return false;
+	}
+
+	XrPath pose_path = XR_NULL_PATH, trig_path = XR_NULL_PATH, click_path = XR_NULL_PATH;
+	if(XR_FAILED(xrStringToPath(instance_, "/user/hand/right/input/aim/pose", &pose_path)) ||
+			XR_FAILED(xrStringToPath(instance_, "/user/hand/right/input/trigger/value", &trig_path)) ||
+			XR_FAILED(xrStringToPath(instance_, "/user/hand/right/input/thumbstick/click", &click_path)))
+	{
+		LOGW("Aim input paths were rejected");
+		DestroyAimActions();
+		return false;
+	}
+
+	XrActionSuggestedBinding bindings[3] = {
+		{aim_pose_action_, pose_path},
+		{aim_trigger_action_, trig_path},
+		{aim_click_action_, click_path},
+	};
+	auto suggest = [&](const char *profile) {
+		XrPath path = XR_NULL_PATH;
+		if(XR_FAILED(xrStringToPath(instance_, profile, &path)))
+			return;
+		XrInteractionProfileSuggestedBinding info{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
+		info.interactionProfile = path;
+		info.countSuggestedBindings = 3;
+		info.suggestedBindings = bindings;
+		XrResult res = xrSuggestInteractionProfileBindings(instance_, &info);
+		if(XR_FAILED(res))
+			LOGW("Aim profile %s: %s", profile, XrResultStr(instance_, res));
+		else
+			LOGI("Aim profile bound: %s", profile);
+	};
+	suggest("/interaction_profiles/oculus/touch_controller");
+	if(touch_plus_supported_)
+		suggest("/interaction_profiles/meta/touch_plus_controller");
+
+	XrSessionActionSetsAttachInfo attach{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+	attach.countActionSets = 1;
+	attach.actionSets = &aim_set_;
+	XrResult res = xrAttachSessionActionSets(session_, &attach);
+	if(XR_FAILED(res))
+	{
+		LOGW("xrAttachSessionActionSets(aim): %s", XrResultStr(instance_, res));
+		DestroyAimActions();
+		return false;
+	}
+	aim_attached_ = true;
+
+	XrActionSpaceCreateInfo space{XR_TYPE_ACTION_SPACE_CREATE_INFO};
+	space.action = aim_pose_action_;
+	space.subactionPath = XR_NULL_PATH;
+	space.poseInActionSpace.orientation.w = 1.0f;
+	res = xrCreateActionSpace(session_, &space, &aim_space_);
+	if(XR_FAILED(res))
+	{
+		LOGW("xrCreateActionSpace(aim): %s", XrResultStr(instance_, res));
+		aim_ready_ = false;
+		return false;
+	}
+	aim_ready_ = true;
+	LOGI("Right controller aim actions attached");
+	return true;
+}
+
+void XrVideoSession::SampleAim(XrTime time)
+{
+	if(!aim_ready_ || aim_space_ == XR_NULL_HANDLE)
+		return;
+
+	XrActiveActionSet active{aim_set_, XR_NULL_PATH};
+	XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
+	sync.countActiveActionSets = 1;
+	sync.activeActionSets = &active;
+	XrResult res = xrSyncActions(session_, &sync);
+	if(XR_FAILED(res))
+	{
+		// Fora de foco (menu do sistema) e o caso normal, nao um defeito.
+		if(res != XR_SESSION_NOT_FOCUSED && !aim_sync_logged_)
+		{
+			aim_sync_logged_ = true;
+			LOGW("xrSyncActions(aim): %s", XrResultStr(instance_, res));
+		}
+		PublishAim(false, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, false);
+		return;
+	}
+
+	XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};
+	get.action = aim_pose_action_;
+	get.subactionPath = XR_NULL_PATH;
+	XrActionStatePose pose_state{XR_TYPE_ACTION_STATE_POSE};
+	if(XR_FAILED(xrGetActionStatePose(session_, &get, &pose_state)) || !pose_state.isActive)
+	{
+		PublishAim(false, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, false);
+		return;
+	}
+
+	XrSpaceLocation loc{XR_TYPE_SPACE_LOCATION};
+	if(XR_FAILED(xrLocateSpace(aim_space_, app_space_, time, &loc)) ||
+			!(loc.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT))
+	{
+		PublishAim(false, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, false);
+		return;
+	}
+
+	float trigger = 0.0f;
+	get.action = aim_trigger_action_;
+	XrActionStateFloat trig{XR_TYPE_ACTION_STATE_FLOAT};
+	if(XR_SUCCEEDED(xrGetActionStateFloat(session_, &get, &trig)) && trig.isActive)
+		trigger = trig.currentState;
+
+	bool click = false;
+	get.action = aim_click_action_;
+	XrActionStateBoolean button{XR_TYPE_ACTION_STATE_BOOLEAN};
+	if(XR_SUCCEEDED(xrGetActionStateBoolean(session_, &get, &button)) && button.isActive)
+		click = button.currentState;
+
+	const XrQuaternionf &q = loc.pose.orientation;
+	PublishAim(true, q.x, q.y, q.z, q.w, trigger, click);
+	if(!aim_logged_)
+	{
+		aim_logged_ = true;
+		LOGI("Right controller aim pose is tracking");
+	}
+}
+
 void XrVideoSession::StartFrameLoop()
 {
 	if(running_.exchange(true))
@@ -2112,6 +2343,10 @@ void XrVideoSession::RenderFrame()
 		ContarFalhaDeQuadro("xrBeginFrame", begin_res);
 		return;
 	}
+
+	// Pose do controle direito, para a mira. A view da cabeca, logo abaixo,
+	// nao le isto e nao muda.
+	SampleAim(frame_state.predictedDisplayTime);
 
 	// Localizar as views todo frame e o que qualquer app OpenXR faz. A camada e
 	// posicionada no espaco LOCAL e nao por olho, entao a pose em si nao e
@@ -2685,6 +2920,11 @@ void XrVideoSession::Destroy()
 	hud_swapchain_ = XR_NULL_HANDLE;
 	hud_images_.clear();
 
+	if(aim_space_ != XR_NULL_HANDLE)
+		xrDestroySpace(aim_space_);
+	aim_space_ = XR_NULL_HANDLE;
+	aim_ready_ = false;
+
 	if(app_space_ != XR_NULL_HANDLE)
 		xrDestroySpace(app_space_);
 	if(view_space_ != XR_NULL_HANDLE)
@@ -2695,6 +2935,12 @@ void XrVideoSession::Destroy()
 	if(session_ != XR_NULL_HANDLE)
 		xrDestroySession(session_);
 	session_ = XR_NULL_HANDLE;
+
+	// O conjunto de acoes, se foi anexado, so pode ser destruido agora.
+	if(aim_set_ != XR_NULL_HANDLE)
+		xrDestroyActionSet(aim_set_);
+	aim_set_ = XR_NULL_HANDLE;
+	aim_attached_ = false;
 
 	DestroyEgl();
 

@@ -16,6 +16,7 @@ jar = work / 'motion-tests.jar'
 sources = [
     root / 'app/src/main/java/io/github/gblandro/p5m/MapeamentoDeMovimento.kt',
     root / 'app/src/main/java/io/github/gblandro/p5m/MapeamentoDeVolante.kt',
+    root / 'app/src/main/java/io/github/gblandro/p5m/MapeamentoDeMira.kt',
     *sorted((root / 'tools/motion').glob('*.kt')),
 ]
 subprocess.run([a.java, '-cp', a.compiler_classpath, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler',

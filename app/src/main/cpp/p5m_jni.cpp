@@ -323,6 +323,19 @@ JNIEXPORT jboolean JNICALL JNI_FCN(nativeHeadLook)(JNIEnv *env, jobject, jlong p
 	return JNI_TRUE;
 }
 
+JNIEXPORT jboolean JNICALL JNI_FCN(nativeAimPose)(JNIEnv *env, jobject, jlong ptr, jfloatArray out)
+{
+	if(!ptr || !out || env->GetArrayLength(out) < 6)
+		return JNI_FALSE;
+	float qx = 0.0f, qy = 0.0f, qz = 0.0f, qw = 1.0f, trigger = 0.0f;
+	bool click = false;
+	if(!Handle(ptr)->CopyAim(&qx, &qy, &qz, &qw, &trigger, &click))
+		return JNI_FALSE;
+	float v[6] = {qx, qy, qz, qw, trigger, click ? 1.0f : 0.0f};
+	env->SetFloatArrayRegion(out, 0, 6, v);
+	return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL JNI_FCN(nativeDestroy)(JNIEnv *, jobject, jlong ptr)
 {
 	if(!ptr)

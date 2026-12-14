@@ -532,6 +532,116 @@ class StreamQualityPrefs(context: Context)
 		get() = snapWheel(prefs.getInt(KEY_WHEEL_RANGE, WHEEL_DEFAULT))
 		set(value) { prefs.edit().putInt(KEY_WHEEL_RANGE, snapWheel(value)).apply() }
 
+	/** Graus de yaw que enchem o analogico direito na mira da arma. */
+	var aimSensX: Int
+		get() = faixaAim(KEY_AIM_X, 0)
+		set(value) { gravarFaixaAim(KEY_AIM_X, 0, value) }
+
+	/** Graus de pitch que enchem o analogico direito. */
+	var aimSensY: Int
+		get() = faixaAim(KEY_AIM_Y, 1)
+		set(value) { gravarFaixaAim(KEY_AIM_Y, 1, value) }
+
+	/** Zona morta da mira, em decimos de grau. 15 e 1,5°. */
+	var aimDead: Int
+		get() = faixaAim(KEY_AIM_DEAD, 2)
+		set(value) { gravarFaixaAim(KEY_AIM_DEAD, 2, value) }
+
+	/** Tempo do filtro da mira, em ms. 0 entrega na hora. */
+	var aimSmooth: Int
+		get() = faixaAim(KEY_AIM_SMOOTH, 3)
+		set(value) { gravarFaixaAim(KEY_AIM_SMOOTH, 3, value) }
+
+	/** Curva da mira, em centesimos. 140 e 1,40. 100 e uma reta. */
+	var aimCurve: Int
+		get() = faixaAim(KEY_AIM_CURVE, 4)
+		set(value) { gravarFaixaAim(KEY_AIM_CURVE, 4, value) }
+
+	/** Quanto a velocidade do pulso soma no analogico, em porcentagem. */
+	var aimFlick: Int
+		get() = faixaAim(KEY_AIM_FLICK, 5)
+		set(value) { gravarFaixaAim(KEY_AIM_FLICK, 5, value) }
+
+	/** Pitch para cima vira analogico para baixo. Desligado segue o DualSense. */
+	var aimInvertY: Boolean
+		get() = prefs.getBoolean(KEY_AIM_INVERT, false)
+		set(value) { prefs.edit().putBoolean(KEY_AIM_INVERT, value).apply() }
+
+	private fun faixaAim(chave: String, indice: Int) =
+		snapFaixa(prefs.getInt(chave, AIM_FAIXAS[indice].padrao), AIM_FAIXAS[indice])
+
+	private fun gravarFaixaAim(chave: String, indice: Int, valor: Int)
+	{
+		prefs.edit().putInt(chave, snapFaixa(valor, AIM_FAIXAS[indice])).apply()
+	}
+
+	fun aimValor(qual: Int): Int = when(qual)
+	{
+		0 -> aimSensX
+		1 -> aimSensY
+		2 -> aimDead
+		3 -> aimSmooth
+		4 -> aimCurve
+		5 -> aimFlick
+		else -> if(aimInvertY) 1 else 0
+	}
+
+	fun aimDefinir(qual: Int, valor: Int)
+	{
+		when(qual)
+		{
+			0 -> aimSensX = valor
+			1 -> aimSensY = valor
+			2 -> aimDead = valor
+			3 -> aimSmooth = valor
+			4 -> aimCurve = valor
+			5 -> aimFlick = valor
+			else -> aimInvertY = valor != 0
+		}
+	}
+
+	/** Um passo. O invert so troca de estado; nao anda numa escala. */
+	fun aimMover(qual: Int, dir: Int)
+	{
+		if(dir == 0)
+			return
+		if(qual == AIM_INVERT)
+		{
+			aimInvertY = !aimInvertY
+			return
+		}
+		val f = AIM_FAIXAS[qual]
+		aimDefinir(qual, snapFaixa(aimValor(qual) + dir * f.step, f))
+	}
+
+	fun aimFracao(qual: Int): Float
+	{
+		if(qual == AIM_INVERT)
+			return if(aimInvertY) 1f else 0f
+		val f = AIM_FAIXAS[qual]
+		return (aimValor(qual) - f.min).toFloat() / (f.max - f.min).toFloat()
+	}
+
+	fun aimTexto(qual: Int): String = when(qual)
+	{
+		0, 1 -> "${aimValor(qual)}°"
+		2 ->
+		{
+			val d = aimValor(2)
+			"${d / 10}.${d % 10}°"
+		}
+		3 -> "${aimValor(3)} ms"
+		4 ->
+		{
+			val c = aimValor(4)
+			"${c / 100}.${(c % 100) / 10}"
+		}
+		5 -> "${aimValor(5)}%"
+		else -> if(aimInvertY) "On" else "Off"
+	}
+
+	fun aimRotulo(qual: Int) = if(qual == AIM_INVERT) "Invert Y" else AIM_CURTOS[qual]
+
 	/** O microfone do Quest vai para o console (chat de voz). Desligado de início. */
 	var microphone: Boolean
 		get() = prefs.getBoolean(KEY_MICROPHONE, false)
@@ -664,6 +774,13 @@ class StreamQualityPrefs(context: Context)
 		private const val KEY_TILT_INVERT = "tilt-invert"
 		private const val KEY_LEFT_STICK = "left-stick-percent"
 		private const val KEY_WHEEL_RANGE = "g29-range"
+		private const val KEY_AIM_X = "aim-sens-x"
+		private const val KEY_AIM_Y = "aim-sens-y"
+		private const val KEY_AIM_DEAD = "aim-deadzone"
+		private const val KEY_AIM_SMOOTH = "aim-smooth"
+		private const val KEY_AIM_CURVE = "aim-curve"
+		private const val KEY_AIM_FLICK = "aim-flick"
+		private const val KEY_AIM_INVERT = "aim-invert-y"
 		private const val KEY_CONTROLLER_LIGHTS = "controller_lights"
 
 		const val RUMBLE_CLASSICO = 0
@@ -888,5 +1005,29 @@ class StreamQualityPrefs(context: Context)
 
 		fun fracaoWheel(graus: Int): Float =
 			(snapWheel(graus) - WHEEL_MIN).toFloat() / (WHEEL_MAX - WHEEL_MIN)
+
+		/**
+		 * Mira da arma. Os seis primeiros sao trilhos. O setimo e o invert,
+		 * que nao tem escala: [AIM_INVERT].
+		 */
+		class Faixa(val nome: String, val min: Int, val max: Int, val step: Int, val padrao: Int)
+
+		val AIM_FAIXAS = arrayOf(
+			Faixa("Horizontal", 15, 90, 5, 40),
+			Faixa("Vertical", 10, 70, 2, 28),
+			Faixa("Deadzone", 0, 60, 5, 15),
+			Faixa("Smoothing", 0, 120, 5, 40),
+			Faixa("Curve", 100, 240, 10, 140),
+			Faixa("Flick", 0, 100, 5, 35))
+		val AIM_CURTOS = arrayOf("Horiz", "Vert", "Deadzone", "Smooth", "Curve", "Flick")
+		const val AIM_INVERT = 6
+		const val AIM_COUNT = 7
+
+		fun snapFaixa(valor: Int, f: Faixa): Int
+		{
+			val preso = valor.coerceIn(f.min, f.max)
+			val passos = Math.round((preso - f.min) / f.step.toFloat())
+			return (f.min + passos * f.step).coerceIn(f.min, f.max)
+		}
 	}
 }
