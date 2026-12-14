@@ -302,6 +302,18 @@ class XrBridge(private val activity: Activity)
 		return nativeHeadLook(nativePtr, out)
 	}
 
+	/**
+	 * Pose aim do controle direito, gatilho e clique do analogico.
+	 * [out] recebe qx, qy, qz, qw, gatilho 0..1 e clique 0 ou 1.
+	 * Falso quando o controle nao esta rastreado. Nao mexe no olhar da cabeca.
+	 */
+	fun aimPose(out: FloatArray): Boolean
+	{
+		if(nativePtr == 0L || out.size < 6)
+			return false
+		return nativeAimPose(nativePtr, out)
+	}
+
 	fun destroy()
 	{
 		if(nativePtr == 0L)
@@ -351,6 +363,7 @@ class XrBridge(private val activity: Activity)
 	private external fun nativeIsPassthroughSupported(ptr: Long): Boolean
 	private external fun nativeRecenter(ptr: Long)
 	private external fun nativeHeadLook(ptr: Long, out: FloatArray): Boolean
+	private external fun nativeAimPose(ptr: Long, out: FloatArray): Boolean
 	private external fun nativeDestroy(ptr: Long)
 
 	companion object

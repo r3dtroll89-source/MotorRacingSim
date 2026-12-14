@@ -294,6 +294,103 @@ fun main() {
     check(nativo[1].contentEquals(byteArrayOf(0xf8.toByte(), 0x09, 0x05, 0x01, 0x01, 0, 0)))
     println("PASS: G29 report, 270 degree range, pedals and DualSense merge")
 
+    val mira = MapeamentoDeMira
+    val desvio = FloatArray(2)
+    mira.desvioGraus(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, desvio)
+    check(abs(desvio[0]) < 0.05f && abs(desvio[1]) < 0.05f) { "${desvio[0]} ${desvio[1]}" }
+    val s45 = 0.70710678f
+    mira.desvioGraus(0f, 0f, 0f, 1f, 0f, -s45, 0f, s45, desvio)
+    check(abs(desvio[0] - 90f) < 1.5f && abs(desvio[1]) < 1.5f) { "right ${desvio[0]} ${desvio[1]}" }
+    mira.desvioGraus(0f, 0f, 0f, 1f, s45, 0f, 0f, s45, desvio)
+    check(abs(desvio[1] - 90f) < 1.5f && abs(desvio[0]) < 1.5f) { "up ${desvio[0]} ${desvio[1]}" }
+    mira.desvioGraus(0f, -s45, 0f, s45, 0f, -s45, 0f, s45, desvio)
+    check(abs(desvio[0]) < 1f && abs(desvio[1]) < 1f) { "same ${desvio[0]}" }
+    println("PASS: aim pose yaw is right, pitch is up, and the recenter pose is zero")
+
+    val eixo = FloatArray(2)
+    mira.deflexao(0f, 0f, 0f, 0f, 40f, 28f, 1.5f, 1f, false, 0f, eixo)
+    check(eixo[0] == 0f && eixo[1] == 0f)
+    mira.deflexao(1.4f, 1.4f, 0f, 0f, 40f, 28f, 1.5f, 1f, false, 0f, eixo)
+    check(eixo[0] == 0f && eixo[1] == 0f)
+    mira.deflexao(40f, 0f, 0f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    check(abs(eixo[0] - 1f) < 1e-4f) { eixo[0] }
+    mira.deflexao(-40f, 0f, 0f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    check(eixo[0] < -0.99f)
+    mira.deflexao(0f, 28f, 0f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    check(eixo[1] < -0.99f) { eixo[1] }
+    mira.deflexao(0f, 28f, 0f, 0f, 40f, 28f, 0f, 1f, true, 0f, eixo)
+    check(eixo[1] > 0.99f) { eixo[1] }
+    mira.deflexao(20f, 0f, 0f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    val linear = eixo[0]
+    mira.deflexao(20f, 0f, 0f, 0f, 40f, 28f, 0f, 1.4f, false, 0f, eixo)
+    check(eixo[0] > 0f && eixo[0] < linear) { "$linear -> ${eixo[0]}" }
+    mira.deflexao(0f, 0f, 180f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    check(eixo[0] == 0f)
+    mira.deflexao(0f, 0f, 180f, 0f, 40f, 28f, 0f, 1f, false, 1f, eixo)
+    check(eixo[0] > 0.99f) { eixo[0] }
+    mira.deflexao(0f, 0f, 5f, 0f, 40f, 28f, 0f, 1f, false, 1f, eixo)
+    check(eixo[0] == 0f) { eixo[0] }
+    mira.deflexao(80f, -80f, 0f, 0f, 40f, 28f, 0f, 1f, false, 0f, eixo)
+    check(abs(eixo[0]) <= 1f && abs(eixo[1]) <= 1f)
+    check(mira.gatilho(0.02f) == -1)
+    check(mira.gatilho(1f) == 255)
+    check(mira.gatilho(0.06f) == -1)
+    println("PASS: aim stick has a deadzone, a curve, invert, a flick term and a trigger threshold")
+
+    val paradoMira = mira.mesclar(1000, -400, 50, true, true, 0, 0, -1)
+    check(paradoMira.x.toInt() == 1000 && paradoMira.y.toInt() == -400 && paradoMira.r2 == 50)
+    check(!paradoMira.mira && !paradoMira.gatilho)
+    val fora = mira.mesclar(1000, -400, 50, true, true, mira.paraEixo(0.5f), 0, -1)
+    check(fora.x == mira.paraEixo(0.5f) && fora.y.toInt() == 0 && fora.r2 == 50 && fora.mira)
+    val soGatilho = mira.mesclar(1000, -400, 50, true, true, 0, 0, 200)
+    check(soGatilho.x.toInt() == 1000 && soGatilho.y.toInt() == -400 && soGatilho.r2 == 200 && soGatilho.gatilho)
+    val desligada = mira.mesclar(1000, -400, 50, false, true, mira.paraEixo(1f), mira.paraEixo(-1f), 255)
+    check(desligada.x.toInt() == 1000 && desligada.y.toInt() == -400 && desligada.r2 == 50)
+    val semRastro = mira.mesclar(1000, -400, 50, true, false, mira.paraEixo(1f), 0, 200)
+    check(semRastro.x.toInt() == 1000 && semRastro.r2 == 50)
+    println("PASS: centered aim and a lost controller pass the DualSense stick and R2 through")
+
+    fun quatDireita(graus: Float): FloatArray {
+        val h = -graus * 0.017453292f * 0.5f
+        return floatArrayOf(0f, kotlin.math.sin(h), 0f, kotlin.math.cos(h))
+    }
+    val estadoMira = MapeamentoDeMira.Estado()
+    var relogio = 3_000_000_000L
+    estadoMira.atualizar(0f, 0f, 0f, 1f, true, 0f, false, relogio, 40f, 28f, 1.5f, 0f, 1f, false, 0f)
+    check(estadoMira.eixoX.toInt() == 0 && estadoMira.rastreando)
+    val qVinte = quatDireita(20f)
+    relogio += 16_000_000L
+    estadoMira.atualizar(qVinte[0], qVinte[1], qVinte[2], qVinte[3], true, 0f, false, relogio,
+            40f, 28f, 0f, 0f, 1f, false, 0f)
+    check(estadoMira.yawGraus > 18f && estadoMira.yawGraus < 22f) { estadoMira.yawGraus }
+    check(estadoMira.eixoX > 14000) { estadoMira.eixoX }
+    relogio += 16_000_000L
+    estadoMira.atualizar(qVinte[0], qVinte[1], qVinte[2], qVinte[3], true, 0.9f, true, relogio,
+            40f, 28f, 0f, 0f, 1f, false, 0f)
+    check(abs(estadoMira.yawGraus) < 1.5f) { estadoMira.yawGraus }
+    check(estadoMira.eixoX.toInt() == 0)
+    check(estadoMira.gatilho > 200) { estadoMira.gatilho }
+    relogio += 16_000_000L
+    estadoMira.atualizar(0f, 0f, 0f, 1f, false, 1f, false, relogio, 40f, 28f, 0f, 0f, 1f, false, 0f)
+    check(!estadoMira.rastreando && estadoMira.eixoX.toInt() == 0 && estadoMira.gatilho == -1)
+    println("PASS: entering aim recenters, the stick click recenters again, and a lost pose lets go")
+
+    val suave = MapeamentoDeMira.Estado()
+    relogio = 4_000_000_000L
+    suave.atualizar(0f, 0f, 0f, 1f, true, 0f, false, relogio, 40f, 28f, 0f, 80f, 1f, false, 0f)
+    relogio += 8_000_000L
+    suave.atualizar(qVinte[0], qVinte[1], qVinte[2], qVinte[3], true, 0f, false, relogio,
+            40f, 28f, 0f, 80f, 1f, false, 0f)
+    val cedo = suave.eixoX.toInt()
+    repeat(60) {
+        relogio += 16_000_000L
+        suave.atualizar(qVinte[0], qVinte[1], qVinte[2], qVinte[3], true, 0f, false, relogio,
+                40f, 28f, 0f, 80f, 1f, false, 0f)
+    }
+    check(cedo < suave.eixoX) { "$cedo -> ${suave.eixoX}" }
+    check(suave.eixoX > 12000) { suave.eixoX }
+    println("PASS: aim smoothing lags a step and then settles on the held pose")
+
 }
 
 @Suppress("unused")
